@@ -5,7 +5,7 @@ namespace speedball {
 SetupFrame make_setup_frame(const LobbyState& lobby)
 {
     constexpr std::array<std::string_view, 4> descriptions{
-        "The psychologists couldn't understand him with their books and degrees. His gift of self has been raped, and his privacy raked. He his here to make his opponents a pile of them bones. Again.",
+        "The psychologists couldn't understand him with their books and degrees. His gift of self has been raped, and his privacy raked. He is here to make his opponents a pile of them bones. Again.",
         "He knows you want what is on his mind. After a harsh breakup with his art-school girlfriend, he is feeling very dead and bloated. He feels like a creep, so he left on a southern train to treat his wounded hand.",
         "Plagued by stomach pain, he drinks Pennyroyal tea. Mosquitos and his lobito heavy on his mind, Kurt questions whether he is dumb or just happy. He just hopes he can finally find his friends, in his head, even if he thinks he is ugly.",
         "Chris Laments about how the seasons just roll on by, as he waits in solitude, like a stone. After falling through black days, hopes that one more time around, he might get it, in order to defeat the legendary spoonman."};
