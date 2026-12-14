@@ -601,10 +601,21 @@ TickEvents step(Match& match, const std::array<SeatAction, 4>& actions)
             if (ball.velocity.y > 0) ball.grounded = false;
             if (!segmented && !goal && contact->swept && contact->overlaps) {
                 const auto center = p.position + player_ball_center;
-                if (face.x != 0) ball.position.x = center.x + face.x*(extent.x+slop);
-                else ball.position.y = center.y + face.y*(extent.y+slop);
-                ball.position.x = std::clamp(ball.position.x, arena::field.left+ball.half.x, arena::field.right-ball.half.x);
-                ball.position.y = std::clamp(ball.position.y, arena::field.bottom+ball.half.y, arena::field.top-ball.half.y);
+                auto target = ball.position;
+                if (face.x != 0) target.x = center.x + face.x*(extent.x+slop);
+                else target.y = center.y + face.y*(extent.y+slop);
+                target.x = std::clamp(target.x, arena::field.left+ball.half.x, arena::field.right-ball.half.x);
+                target.y = std::clamp(target.y, arena::field.bottom+ball.half.y, arena::field.top-ball.half.y);
+                // Separation from a player must not put the ball inside a platform or goal divider.
+                const Vec2 delta = target - ball.position;
+                float travel = 1.f;
+                for (const auto& solid : layout.solids) {
+                    const auto hit = sweep_box(ball.position, delta, {solid.left-ball.half.x, solid.right+ball.half.x,
+                                                                      solid.bottom-ball.half.y, solid.top+ball.half.y});
+                    if (hit.time <= travel)
+                        travel = std::max(0.f, hit.time - slop/std::hypot(delta.x, delta.y));
+                }
+                ball.position = ball.position + delta*travel;
             }
         }
 
