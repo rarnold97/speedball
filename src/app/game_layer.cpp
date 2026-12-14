@@ -17,6 +17,7 @@ GameLayer::GameLayer(AudioSink audio, AspectRatio aspect, std::optional<std::fil
 void GameLayer::clear_inputs()
 {
     direction_ = {};
+    down_held_ = {};
     jumps_ = {};
     dives_ = {};
     dashes_ = {};
@@ -199,14 +200,14 @@ void GameLayer::on_input(LocalInputEvent event, const std::function<void()>& tog
         return;
     }
     if (seat < 0 || match_.paused || match_.phase != Phase::Playing || kickoff_remaining_ > 0) {
-        if (seat >= 0 && !event.pressed && (event.button == Button::Left || event.button == Button::Right))
-            direction_[seat][event.button == Button::Right] = false;
+        if (seat >= 0 && !event.pressed) {
+            if (event.button == Button::Left || event.button == Button::Right)
+                direction_[seat][event.button == Button::Right] = false;
+            if (event.button == Button::Down) down_held_[seat] = false;
+        }
         return;
     }
-    if (const auto edge = controller_settings_.gameplay_edge(seats[seat].player, event, fresh_press)) {
-        if (edge->action == ControllerAction::Jump) jumps_[seat] = true;
-        else power_edges_[seat].push_back(edge->pressed ? PowerEdge::Press : PowerEdge::Release);
-    }
+    bool jump_pressed = event.button == Button::Up && event.input.kind == InputKind::Keyboard && event.pressed;
     switch (event.button) {
     case Button::Left: case Button::Right: {
         const bool right = event.button == Button::Right;
@@ -219,17 +220,28 @@ void GameLayer::on_input(LocalInputEvent event, const std::function<void()>& tog
         held = event.pressed;
         break;
     }
-    case Button::Up:
-        if (event.input.kind == InputKind::Keyboard && event.pressed) jumps_[seat] = true;
-        break;
     case Button::Power:
         if (event.input.kind == InputKind::Keyboard)
             power_edges_[seat].push_back(event.pressed ? PowerEdge::Press : PowerEdge::Release);
         break;
-    case Button::Down:
-        if (event.pressed) dives_[seat] |= down_taps_[seat].press(DoubleTap::Clock::now());
+    case Button::Down: {
+        const bool was_down = std::exchange(down_held_[seat], event.pressed);
+        if (event.pressed && !was_down) dives_[seat] |= down_taps_[seat].press(DoubleTap::Clock::now());
         break;
+    }
     default: break;
+    }
+    if (const auto edge = controller_settings_.gameplay_edge(seats[seat].player, event, fresh_press)) {
+        if (edge->action == ControllerAction::Jump) jump_pressed = true;
+        else power_edges_[seat].push_back(edge->pressed ? PowerEdge::Press : PowerEdge::Release);
+    }
+    if (jump_pressed) {
+        if (down_held_[seat]) {
+            const int horizontal = direction_[seat][1] - direction_[seat][0];
+            dashes_[seat] = horizontal != 0 ? horizontal : (match_.facing_left[seat] ? -1 : 1);
+        } else {
+            jumps_[seat] = true;
+        }
     }
 }
 
@@ -275,6 +287,7 @@ void GameLayer::OnUpdate(Hazel::Timestep elapsed)
         }
         if (event.kind == EventKind::GoalCrossing) {
             controller_settings_.clear_gameplay_edges();
+            down_held_ = {};
             down_taps_ = {};
             horizontal_taps_ = {};
             quips_.on_goal(match_, roster_, quote_rng_);
@@ -354,12 +367,13 @@ ArenaFrame GameLayer::frame() const
         const Body& before = previous.players[i];
         const bool walking = std::abs(player.velocity.x) > 5;
         const int phase = static_cast<int>(std::fmod(animation_time_, 12.f) * 12);
-        const int pose = player.grounded ? (!before.grounded ? 23 : walking ? 4 + phase % 12 : phase / 3 % 4)
+        const bool crouching = player.grounded && down_held_[i];
+        const int pose = crouching ? 0 : player.grounded ? (!before.grounded ? 23 : walking ? 4 + phase % 12 : phase / 3 % 4)
             : player.velocity.y > 50 ? 18 : player.velocity.y > 12 ? 19 : player.velocity.y >= -12 ? 20 : player.velocity.y > -50 ? 21 : 22;
         result.seats[i] = {std::lerp(before.position.x, player.position.x, blend),
                            arena::height - std::lerp(before.position.y, player.position.y, blend) + player.half.y,
                            pose, match_.facing_left[i], match_.teams[i] == Side::Right, !player.grounded,
-                           static_cast<std::size_t>(roster_[i]), lineup_->seats[i].player};
+                           static_cast<std::size_t>(roster_[i]), lineup_->seats[i].player, crouching};
     }
     return result;
 }

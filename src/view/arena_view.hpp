@@ -24,6 +24,7 @@ struct SeatPose {
     bool airborne{};
     std::size_t character{};
     int player_number{};
+    bool crouching{};
 };
 
 inline constexpr float jump_circle_lifetime = static_cast<float>(jump_orb_lifetime_ticks * tick_seconds);

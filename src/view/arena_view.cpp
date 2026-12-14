@@ -332,7 +332,8 @@ void ArenaView::draw_frame(const ArenaFrame& frame)
         const Rect f = sheet.frames[p.frame];
         const int divisor = is_kurt ? 2 : 1;
         const SDL_Rect from{f.x/divisor, f.y/divisor, f.width/divisor, f.height/divisor};
-        const SDL_Rect to{x-sheet.anchor_x/4, y-sheet.anchor_y/4, 32, 32};
+        const int sprite_height = p.crouching ? 22 : 32;
+        const SDL_Rect to{x-sheet.anchor_x/4, y-sheet.anchor_y*sprite_height/128, 32, sprite_height};
         const bool dying = defending && frame.dissolve > 0;
         const bool flash = dying && frame.dissolve < .18f && static_cast<int>(frame.dissolve * 28) % 2 == 0;
         SDL_SetTextureColorMod(sprite, 255, dying ? (flash ? 135 : 45) : 255, dying ? (flash ? 145 : 65) : 255);

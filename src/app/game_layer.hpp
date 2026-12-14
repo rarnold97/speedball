@@ -53,6 +53,7 @@ private:
     GoalQuips quips_;
     MatchClock clock_;
     std::array<std::array<bool, 2>, 4> direction_{};
+    std::array<bool, 4> down_held_{};
     std::array<bool, 4> jumps_{};
     std::array<bool, 4> dives_{};
     std::array<int, 4> dashes_{};
