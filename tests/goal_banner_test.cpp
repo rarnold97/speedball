@@ -153,3 +153,30 @@ TEST(GoalBanner, TwoDefendersEachHaveAnEqualChance)
 }
 }
 }
+
+namespace speedball {
+TEST(GoalBanner, DlcLinesSurvivePackDestructionAndDeathTextWraps) {
+    auto match = make_match(Mode::OneVsOne);
+    match.phase = Phase::Dissolving;
+    match.defending = Side::Right;
+    match.dissolve_remaining = goal_sequence_ticks(false);
+    const Roster roster{Character::Fred, Character::Maynard};
+    std::mt19937 rng(0);
+    GoalQuips quips;
+    std::optional<GoalQuote> quote;
+    {
+        DlcPack pack{};
+        pack.characters[0].quips = {"a scoring line long enough to allocate"};
+        pack.characters[3].death_quotes = {"a death quote long enough to need more than one line"};
+        quips.on_goal(match, roster, rng, &pack);
+        quote = pick_goal_quote(match, roster, Side::Right, rng, &pack);
+    }
+    ASSERT_TRUE(quote);
+    EXPECT_NE(quote->text.find('\n'), std::string::npos);
+    EXPECT_FALSE(quote->rose);
+    EXPECT_EQ(quips.visible(match)[0], "a scoring line long enough to allocate");
+    quips.on_goal(match, roster, rng);
+    EXPECT_TRUE(quips.visible(match)[0].empty());
+    EXPECT_FALSE(pick_goal_quote(match, roster, Side::Right, rng));
+}
+}

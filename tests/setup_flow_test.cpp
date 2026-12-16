@@ -36,6 +36,39 @@ void start_crouch_test_match(GameLayer& game, InputId other)
     ASSERT_NO_FATAL_FAILURE(start_play(game, {keys, other}));
 }
 
+TEST(DlcSetup, RealPackSupportsMixedRosterThroughKickoff)
+{
+    const auto pack = discover_dlc(std::filesystem::path(SPEEDBALL_TEST_DLC_PACK).parent_path().parent_path(), {});
+    ASSERT_TRUE(pack);
+    GameLayer game({}, AspectRatio::FourByThree, {}, &*pack);
+    const auto other = pad(42);
+    const auto press = [&](InputId id, LocalButton button) { game.on_input({id, button}); };
+    press(keys, LocalButton::Start);
+    ASSERT_EQ(game.setup_frame()->roster_page, 0);
+    press(keys, LocalButton::Confirm);
+    press(keys, LocalButton::Confirm);
+    press(keys, LocalButton::Confirm); // Purple Layne.
+    press(other, LocalButton::Confirm);
+    press(other, LocalButton::Right);
+    press(other, LocalButton::Confirm);
+    press(other, LocalButton::RosterPage);
+    const auto dlc_page = game.setup_frame();
+    ASSERT_TRUE(dlc_page);
+    ASSERT_EQ(dlc_page->roster_page, 1);
+    EXPECT_EQ(dlc_page->cards[0].character, static_cast<int>(Character::Fred));
+    ASSERT_GT(dlc_page->bio_pages, 1u);
+    press(other, LocalButton::BioPage);
+    EXPECT_EQ(game.setup_frame()->bio_page, 1u);
+    press(other, LocalButton::Down);
+    press(other, LocalButton::Confirm); // Green Chester.
+    press(keys, LocalButton::Start);
+    ASSERT_NO_FATAL_FAILURE(start_play(game, {keys, other}));
+    ASSERT_FALSE(game.setup_frame());
+    EXPECT_EQ(game.frame().seat_count, 2);
+    EXPECT_EQ(game.frame().seats[0].character, static_cast<std::size_t>(Character::Layne));
+    EXPECT_EQ(game.frame().seats[1].character, static_cast<std::size_t>(Character::Chester));
+}
+
 TEST(CrouchSlide, DownChangesOnlyTheGroundedPoseAndPauseClearsIt)
 {
     GameLayer game;

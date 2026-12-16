@@ -53,10 +53,13 @@ int run_benchmark(const std::filesystem::path& assets, AspectRatio aspect, bool 
     using Clock = std::chrono::steady_clock;
     Hazel::Layer benchmark_layer("Goal mouth");
     std::unique_ptr<Playback> audio;
+    const auto prefs = timed ? std::nullopt : preferences_directory();
+    const auto dlc = timed ? std::nullopt : discover_dlc(assets.parent_path(), prefs);
+    const auto* pack = dlc ? &*dlc : nullptr;
     GameLayer game_layer([&](Music music, std::span<const Sound> sounds) {
         if (!audio) audio = std::make_unique<Playback>(assets.parent_path() / "audio");
         audio->update(music, sounds);
-    }, aspect, timed ? std::nullopt : preferences_directory());
+    }, aspect, prefs, pack);
     Hazel::Layer& layer = timed ? benchmark_layer : static_cast<Hazel::Layer&>(game_layer);
     std::unique_ptr<ArenaView> view;
     std::unique_ptr<TitleScreen> title_view;
@@ -83,7 +86,7 @@ int run_benchmark(const std::filesystem::path& assets, AspectRatio aspect, bool 
         }
         if (!setup || !setup->title) title_view.reset();
         if (!settings && !view) {
-            view = std::make_unique<ArenaView>(renderer, assets);
+            view = std::make_unique<ArenaView>(renderer, assets, pack);
 
             SDL_RendererInfo info{};
             SDL_GetRendererInfo(&renderer, &info);
