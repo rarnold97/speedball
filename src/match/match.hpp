@@ -41,6 +41,8 @@ struct BallMomentum {
 struct JumpOrb { Vec2 position; Side side; int age_ticks{}; };
 
 struct SideDash { int direction{}; int remaining_ticks{}; };
+struct GroundSlide { int direction{}, ticks{}; };
+struct SlideDust { Vec2 position; int direction{}, age_ticks{}; };
 
 struct Match {
     arena::MapId map{};
@@ -61,6 +63,8 @@ struct Match {
 
     std::array<bool, 4> ball_contacts{};
     std::array<SideDash, 4> side_dashes{};
+    std::array<GroundSlide, 4> ground_slides{};
+    std::vector<SlideDust> slide_dust;
     std::optional<int> last_ball_touch, last_scorer;
     int consecutive_goals{};
     std::array<HeatCharge, 4> heat_charges{};
@@ -74,6 +78,7 @@ struct Match {
 inline constexpr double tick_seconds = 1.0 / 60;
 inline constexpr int jump_orb_diameter = 22;
 inline constexpr int jump_orb_lifetime_ticks = 105;
+inline constexpr int slide_dust_lifetime_ticks = 16;
 inline constexpr int power_burn_ticks = 300;
 inline constexpr int power_aim_ticks = 600;
 inline constexpr float ball_speed_limit = 720.f;

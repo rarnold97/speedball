@@ -5,6 +5,8 @@
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
 #include <algorithm>
+#include <chrono>
+#include "app/dlc_pack.hpp"
 
 namespace speedball {
 namespace {
@@ -23,6 +25,100 @@ TEST(TitleScreen, SelectsExactManifestFrameBoundariesAndWraps)
     EXPECT_EQ(title_frame_at(animation, 1400), 0u);
     EXPECT_EQ(title_frame_at(animation, 1750), 1u);
     EXPECT_EQ(fit_viewport({960,720}, animation.size), (Rect{0,90,960,540}));
+}
+
+
+TEST(TitleScreen, InstalledPackTurnsAboveStepsAndFallsBackIfIncomplete)
+{
+    namespace fs = std::filesystem;
+    const fs::path base = SPEEDBALL_TEST_TITLE;
+    const auto pack = fs::path(SPEEDBALL_TEST_DLC_PACK);
+    const auto staging = fs::temp_directory_path() /
+        ("speedball-title-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    ASSERT_TRUE(fs::create_directory(staging));
+    struct Cleanup {
+        fs::path dir;
+        ~Cleanup() { std::error_code ec; fs::remove_all(dir, ec); }
+    } cleanup{staging};
+    const auto root = staging / "base";
+    fs::create_directory(root);
+    fs::copy(base / "frames", root / "frames", fs::copy_options::recursive);
+    fs::copy_file(base / "animation.json", root / "animation.json");
+    const auto installed = staging / "dlc/character-pack-01/title-screen";
+    fs::create_directories(installed.parent_path());
+    fs::copy(pack / "title-screen", installed, fs::copy_options::recursive);
+    const std::unique_ptr<SDL_Surface, decltype(&SDL_FreeSurface)> surface(
+        SDL_CreateRGBSurfaceWithFormat(0, 1280, 720, 32, SDL_PIXELFORMAT_RGBA32), SDL_FreeSurface);
+    ASSERT_TRUE(surface);
+    const std::unique_ptr<SDL_Renderer, decltype(&SDL_DestroyRenderer)> renderer(
+        SDL_CreateSoftwareRenderer(surface.get()), SDL_DestroyRenderer);
+    ASSERT_TRUE(renderer);
+    constexpr int bytes = 1280 * 672 * 4;
+    const auto capture = [&](TitleScreen& screen, double time) {
+        screen.draw({0,0,1280,720}, time, Mode::TwoVsTwo, false);
+        SDL_Rect area{0,0,1280,672};
+        std::vector<std::uint8_t> rgba(bytes);
+        EXPECT_EQ(SDL_RenderReadPixels(renderer.get(), &area, SDL_PIXELFORMAT_RGBA32, rgba.data(), 1280*4), 0);
+        return rgba;
+    };
+    DlcPack selected{};
+    selected.root = installed.parent_path();
+    TitleScreen unselected(*renderer, root);
+    {
+        TitleScreen screen(*renderer, root, &selected);
+        auto still = load_title_fallback(installed);
+        still.rgba.resize(bytes);
+        const auto first = capture(screen, 0);
+        // The installed label is live UI in the upper right, separate from the art.
+        int status_pixels = 0;
+        for (int y = 0; y < 672; ++y) {
+            const int start = y*1280*4;
+            const int width = y < 104 ? 960 : 1280;
+            ASSERT_TRUE(std::equal(first.begin()+start, first.begin()+start+width*4, still.rgba.begin()+start));
+            for (int x = width; x < 1280; ++x) {
+                if (first[start+x*4] != still.rgba[start+x*4]) ++status_pixels;
+            }
+        }
+        EXPECT_GT(status_pixels, 100);
+        EXPECT_FALSE(first == capture(screen, 2800));
+        const auto turning = capture(screen, 250);
+        EXPECT_FALSE(first == turning);
+        EXPECT_TRUE(std::equal(first.begin()+368*1280*4, first.end(), turning.begin()+368*1280*4));
+        const auto changed = [](const auto& a, const auto& b, SDL_Rect area) {
+            for (int y = area.y; y < area.y + area.h; ++y) {
+                const auto offset = (y * 1280 + area.x) * 4;
+                if (!std::equal(a.begin()+offset, a.begin()+offset+area.w*4, b.begin()+offset)) return true;
+            }
+            return false;
+        };
+        const auto midway = capture(screen, 600);
+        const auto bob = capture(screen, 700);
+        EXPECT_FALSE(changed(first, turning, {900, 110, 205, 80})); // Air moves toward Chester.
+        for (SDL_Rect area : {SDL_Rect{55, 310, 185, 110}}) {
+            EXPECT_TRUE(changed(first, midway, area));
+            EXPECT_TRUE(changed(midway, bob, area));
+            EXPECT_TRUE(changed(first, bob, area));
+        }
+        const SDL_Rect singer{1016, 110, 250, 318};
+        EXPECT_FALSE(changed(first, capture(screen, 524), singer));
+        EXPECT_TRUE(changed(first, capture(screen, 2099), singer));
+        EXPECT_TRUE(changed(capture(screen, 2100), capture(screen, 17900), {910, 100, 150, 145}));
+        EXPECT_TRUE(changed(first, capture(screen, 18100), {910, 100, 150, 145})); // Tail crosses into inhale.
+        EXPECT_FALSE(changed(capture(screen, 1000), capture(screen, 19100), {900, 105, 360, 165}));
+        EXPECT_FALSE(changed(first, bob, {75, 455, 150, 90})); // Fred keeps his feet planted.
+        bool head_changed = false;
+        for (int y = 440; y < 550; ++y) {
+            const int offset = (y*1280+1080)*4;
+            head_changed |= !std::equal(first.begin()+offset, first.begin()+offset+90*4, bob.begin()+offset);
+        }
+        EXPECT_TRUE(head_changed);
+    }
+    fs::remove(installed / "spin.png");
+    TitleScreen fallback(*renderer, root, &selected);
+    auto original = read_png(base / "frames/title-01.png", 1280, 720);
+    original.rgba.resize(bytes);
+    EXPECT_TRUE(capture(unselected, 350) == original.rgba);
+    EXPECT_TRUE(capture(fallback, 350) == original.rgba);
 }
 
 TEST(TitleScreen, StaticFallbackIsFullSize)

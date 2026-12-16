@@ -10,9 +10,26 @@
 #include <algorithm>
 #include <cmath>
 #include <set>
+#include <fstream>
 
 namespace speedball {
 namespace {
+TEST(Audio, OptionalMusicDirectoryOnlyAddsInstalledMp3sToMatchTracks)
+{
+    namespace fs = std::filesystem;
+    const auto base = fs::path(SPEEDBALL_TEST_AUDIO) / "music";
+    const auto original = find_match_tracks(base);
+    const auto temp = fs::temp_directory_path() / ("speedball-music-" + std::to_string(std::random_device{}()));
+    ASSERT_TRUE(fs::create_directory(temp));
+    struct Cleanup { fs::path path; ~Cleanup() { std::error_code ec; fs::remove_all(path, ec); } } cleanup{temp};
+    EXPECT_EQ(find_match_tracks(base, temp / "missing"), original);
+    std::ofstream(temp / "approved.MP3").put(0);
+    std::ofstream(temp / "reference.webm").put(0);
+    auto expected = original;
+    expected.push_back(temp / "approved.MP3");
+    EXPECT_EQ(find_match_tracks(base, temp), expected);
+}
+
 TEST(Audio, RoutesMatchEventsAndStartsFinalMusicWhenTheBannerAppears)
 {
     EXPECT_EQ(sound_for(EventKind::Jump), Sound::Jump);

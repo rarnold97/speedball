@@ -6,7 +6,7 @@
 
 namespace speedball {
 
-std::vector<std::filesystem::path> find_match_tracks(const std::filesystem::path& directory)
+static std::vector<std::filesystem::path> mp3_files(const std::filesystem::path& directory)
 {
     std::vector<std::filesystem::path> tracks;
     std::error_code error;
@@ -19,6 +19,16 @@ std::vector<std::filesystem::path> find_match_tracks(const std::filesystem::path
         if (extension == ".mp3") tracks.push_back(it->path());
     }
     std::ranges::sort(tracks);
+    return tracks;
+}
+
+std::vector<std::filesystem::path> find_match_tracks(const std::filesystem::path& directory, const std::filesystem::path& extra)
+{
+    auto tracks = mp3_files(directory);
+    if (!extra.empty()) {
+        const auto additional = mp3_files(extra);
+        tracks.insert(tracks.end(), additional.begin(), additional.end());
+    }
     return tracks;
 }
 

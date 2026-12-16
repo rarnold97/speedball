@@ -118,7 +118,7 @@ Playback::Playback(const std::filesystem::path& root, const std::filesystem::pat
         Mix_VolumeMusic(default_music_volume);
         const auto music_root = root / "music";
         const auto levels = load_track_loudness(root / "match_loudness.json");
-        for (const auto& path : find_match_tracks(music_root)) {
+        for (const auto& path : find_match_tracks(music_root, dlc_audio.empty() ? dlc_audio : dlc_audio / "music")) {
             const auto entry = levels.find(path.lexically_relative(music_root).generic_u8string());
             const int volume = entry == levels.end() ? default_music_volume : normalized_music_volume(entry->second);
             impl_->match_tracks.push_back({path, volume});

@@ -101,6 +101,7 @@ TEST(CrouchSlide, GroundSlideUsesFacingAndSurvivesReleaseBeforeTheFirstTick)
     const auto before = game.frame().seats[0];
     game.on_input({keys, LocalButton::Down});
     game.on_input({keys, LocalButton::Up});
+    EXPECT_EQ(game.frame().seats[0].companion_frame, 4);
     game.OnUpdate(0.f);
     game.on_input({keys, LocalButton::Down, false});
     game.OnUpdate(.05f);

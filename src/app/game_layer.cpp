@@ -18,6 +18,8 @@ void GameLayer::clear_inputs()
 {
     direction_ = {};
     down_held_ = {};
+    crouch_progress_ = {};
+    slide_remaining_ = {};
     jumps_ = {};
     dives_ = {};
     dashes_ = {};
@@ -241,6 +243,9 @@ void GameLayer::on_input(LocalInputEvent event, const std::function<void()>& tog
         if (down_held_[seat]) {
             const int horizontal = direction_[seat][1] - direction_[seat][0];
             dashes_[seat] = horizontal != 0 ? horizontal : (match_.facing_left[seat] ? -1 : 1);
+            slide_remaining_[seat] = .15f;
+            dives_[seat] = false;
+            down_taps_[seat] = {};
         } else {
             jumps_[seat] = true;
         }
@@ -274,6 +279,11 @@ void GameLayer::OnUpdate(Hazel::Timestep elapsed)
     if (animate && match_.phase == Phase::Playing) {
         const float dt = std::clamp(elapsed.GetSeconds(), 0.f, static_cast<float>(8 * tick_seconds));
         animation_time_ += dt;
+        for (int i = 0; i < match_.seat_count; ++i) {
+            const bool crouching = down_held_[i] && match_.players[i].grounded;
+            crouch_progress_[i] = std::clamp(crouch_progress_[i] + (crouching ? dt : -dt), 0.f, .12f);
+            slide_remaining_[i] = std::max(0.f, slide_remaining_[i] - dt);
+        }
     }
     std::vector<Sound> sounds;
     for (const auto& event : clock_.advance(match_, elapsed.GetSeconds(), actions)) {
@@ -293,6 +303,8 @@ void GameLayer::OnUpdate(Hazel::Timestep elapsed)
                 sounds.push_back(Sound::FredGoal);
             controller_settings_.clear_gameplay_edges();
             down_held_ = {};
+            crouch_progress_ = {};
+            slide_remaining_ = {};
             down_taps_ = {};
             horizontal_taps_ = {};
             quips_.on_goal(match_, roster_, quote_rng_, pack_);
@@ -316,6 +328,9 @@ ArenaFrame GameLayer::frame() const
     for (const auto& orb : match_.jump_orbs)
         result.jump_circles.push_back({orb.position.x, arena::height - orb.position.y,
                                      static_cast<float>(orb.age_ticks * tick_seconds), orb.side == Side::Right});
+    for (const auto& dust : match_.slide_dust)
+        result.slide_puffs.push_back({dust.position.x, arena::height - dust.position.y,
+                                     (dust.age_ticks + blend) / slide_dust_lifetime_ticks, dust.direction});
     result.ball_x = std::lerp(previous.ball.position.x, match_.ball.position.x, blend);
     result.ball_y = arena::height - std::lerp(previous.ball.position.y, match_.ball.position.y, blend);
     result.defending_right = match_.defending == Side::Right;
@@ -379,6 +394,14 @@ ArenaFrame GameLayer::frame() const
                            arena::height - std::lerp(before.position.y, player.position.y, blend) + player.half.y,
                            pose, match_.facing_left[i], match_.teams[i] == Side::Right, !player.grounded,
                            static_cast<std::size_t>(roster_[i]), lineup_->seats[i].player, crouching};
+        if (slide_remaining_[i] > 0) {
+            const float tick = (.15f - slide_remaining_[i]) / tick_seconds;
+            result.seats[i].companion_frame = tick < 2 ? 4 : tick < 4 ? 5 : tick < 7 ? 6 : 7;
+        } else if (match_.ground_slides[i].direction) {
+            result.seats[i].companion_frame = std::abs(player.velocity.x) >= 55.f ? 6 : 7;
+        } else if (player.grounded && (crouching || crouch_progress_[i] > 0)) {
+            result.seats[i].companion_frame = std::min(3, static_cast<int>(crouch_progress_[i] / .03f));
+        }
     }
     return result;
 }

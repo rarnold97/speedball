@@ -112,5 +112,6 @@
         }
       }
     }
-  ]
+  ],
+  "titleScreen": "title-screen/animation.json"
 }
