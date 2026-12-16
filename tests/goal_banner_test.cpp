@@ -35,7 +35,7 @@ TEST(GoalBanner, EachScoringPlayerUsesTheWholeCharacterPoolBeforeRepeating)
     match.dissolve_remaining = goal_sequence_ticks(false);
     GoalQuips quips;
     std::mt19937 rng(42);
-    for (const auto [character, count] : {std::pair{Character::Layne, 10}, {Character::Scott, 12},
+    for (const auto [character, count] : {std::pair{Character::Layne, 12}, {Character::Scott, 12},
                                          {Character::Kurt, 13}, {Character::Chris, 11}}) {
         ASSERT_EQ(quip_pool(character).size(), count);
         const Roster roster{character, character, character, character};

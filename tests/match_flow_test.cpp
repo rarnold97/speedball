@@ -41,6 +41,24 @@ TEST(ArenaMaps, EveryGoalChargesOnlyItsDefendingTeam)
     }
 }
 
+TEST(ArenaMaps, PlayerRedirectCannotPushTheBallInsideTheFivePlatformsGoalDivider)
+{
+    auto m = make_match(Mode::OneVsOne, arena::MapId::FivePlatforms);
+    m.ball.position = {137.93f, 42.1733f};
+    m.ball.velocity = {-279.f, 78.5324f};
+    m.ball.grounded = false;
+    m.players[0] = {{126.051f, 43.642f}, {254.525f, 68.2144f}, m.players[0].half, false};
+
+    const auto events = step(m, {});
+    ASSERT_EQ(std::ranges::count(events, EventKind::Impact, &MatchEvent::kind), 1);
+    EXPECT_LE(m.ball.position.x + m.ball.half.x, 142.f);
+    for (int i = 0; i < 120 && m.phase == Phase::Playing; ++i) {
+        step(m, {});
+        if (m.phase == Phase::Playing && m.ball.position.y - m.ball.half.y < 51.f)
+            ASSERT_LE(m.ball.position.x + m.ball.half.x, 142.f);
+    }
+}
+
 TEST(ArenaMaps, EveryLaneTransportsBallAndPlayerBothWays)
 {
     for (int i=0;i<arena::map_count;++i) {
