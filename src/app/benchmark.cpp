@@ -57,7 +57,8 @@ int run_benchmark(const std::filesystem::path& assets, AspectRatio aspect, bool 
     const auto dlc = timed ? std::nullopt : discover_dlc(assets.parent_path(), prefs);
     const auto* pack = dlc ? &*dlc : nullptr;
     GameLayer game_layer([&](Music music, std::span<const Sound> sounds) {
-        if (!audio) audio = std::make_unique<Playback>(assets.parent_path() / "audio");
+        if (!audio) audio = std::make_unique<Playback>(assets.parent_path() / "audio",
+                                                       pack ? pack->root / "audio" : std::filesystem::path{});
         audio->update(music, sounds);
     }, aspect, prefs, pack);
     Hazel::Layer& layer = timed ? benchmark_layer : static_cast<Hazel::Layer&>(game_layer);

@@ -288,6 +288,9 @@ void GameLayer::OnUpdate(Hazel::Timestep elapsed)
             kickoff_remaining_ = 3;
         }
         if (event.kind == EventKind::GoalCrossing) {
+            // Team quips also include the scorer's teammate. Only the credited seat gets the shout.
+            if (audio_ && match_.last_scorer && roster_[*match_.last_scorer] == Character::Fred)
+                sounds.push_back(Sound::FredGoal);
             controller_settings_.clear_gameplay_edges();
             down_held_ = {};
             down_taps_ = {};
