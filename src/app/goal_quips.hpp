@@ -11,6 +11,8 @@ namespace speedball {
 inline std::span<const std::string_view> quip_pool(Character character)
 {
     static constexpr std::string_view layne[]{
+        "Scary's on the wall",
+        "Why did you hit me in the face ? Oww.",
         "You can't understand a user's mind.",
         "Why'd you slap me in the face ... Oww",
         "Have I gone too far to get home ?",
