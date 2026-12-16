@@ -1,8 +1,12 @@
 #include "view/setup_view.hpp"
 
+#include "app/dlc_pack.hpp"
+
+#include <algorithm>
+
 namespace speedball {
 
-SetupFrame make_setup_frame(const LobbyState& lobby)
+SetupFrame make_setup_frame(const LobbyState& lobby, const DlcPack* pack)
 {
     constexpr std::array<std::string_view, 4> descriptions{
         "The psychologists couldn't understand him with their books and degrees. His gift of self has been raped, and his privacy raked. He his here to make his opponents a pile of them bones. Again.",
@@ -10,6 +14,8 @@ SetupFrame make_setup_frame(const LobbyState& lobby)
         "Plagued by stomach pain, he drinks Pennyroyal tea. Mosquitos and his lobito heavy on his mind, Kurt questions whether he is dumb or just happy. He just hopes he can finally find his friends, in his head, even if he thinks he is ugly.",
         "Chris Laments about how the seasons just roll on by, as he waits in solitude, like a stone. After falling through black days, hopes that one more time around, he might get it, in order to defeat the legendary spoonman."};
     SetupFrame frame{};
+    frame.has_dlc = pack != nullptr;
+    frame.roster_page = pack ? lobby.roster_page : 0;
     frame.title = lobby.title;
     frame.mode = lobby.mode;
     frame.ready = ready(lobby);
@@ -26,6 +32,12 @@ SetupFrame make_setup_frame(const LobbyState& lobby)
         const int x = 5 + i % 2 * 157, y = 17 + i / 2 * 73;
         auto& card = frame.cards[i];
         card = {{x,y,153,71}, {x+2,y+9,30,30}, {x+33,y+13,117,39}, character_names[i], descriptions[i]};
+        card.character = i + frame.roster_page * 4;
+        if (frame.roster_page) {
+            const auto& character = pack->characters[i];
+            card.name = character.bio_name.empty() ? character.name : character.bio_name;
+            card.description = character.bio;
+        }
         const auto columns = static_cast<std::size_t>(card.description_bounds.width / bio_character_width);
         auto remaining = card.description;
         while (!remaining.empty()) {
@@ -35,6 +47,19 @@ SetupFrame make_setup_frame(const LobbyState& lobby)
             remaining.remove_prefix(length);
             if (remaining.starts_with(' ')) remaining.remove_prefix(1);
         }
+    }
+    constexpr std::size_t lines_per_page = 7;
+    for (const auto& card : frame.cards)
+        frame.bio_pages = std::max(frame.bio_pages, (card.description_lines.size() + lines_per_page - 1) / lines_per_page);
+    frame.bio_page = lobby.bio_page % frame.bio_pages;
+    for (auto& card : frame.cards) {
+        auto& lines = card.description_lines;
+        if (lines.empty()) continue;
+        const auto start = std::min(frame.bio_page, (lines.size()-1) / lines_per_page) * lines_per_page;
+        lines.erase(lines.begin(), lines.begin() + start);
+        if (lines.size() > lines_per_page) lines.resize(lines_per_page);
+    }
+    for (int i = 0; i < lobby_seat_limit; ++i) {
         const auto& seat = lobby.seats[i];
         const std::string number = "P" + std::to_string(i+1);
         if (!seat.input) {
@@ -50,7 +75,12 @@ SetupFrame make_setup_frame(const LobbyState& lobby)
     for (int i = 0; i < 4; ++i) {
         const auto& seat = lobby.seats[i];
         if (!seat.input || !seat.team) continue;
-        auto& card = frame.cards[static_cast<int>(seat.character)];
+        const int pick = static_cast<int>(seat.character);
+        if (pick / 4 != frame.roster_page) {
+            if (pack) frame.seat_status[i] += ": " + std::string(pick < 4 ? character_names[pick] : std::string_view(pack->characters[pick % 4].name));
+            continue;
+        }
+        auto& card = frame.cards[pick % 4];
         const int index = card.badge_count++;
         card.badges[index] = {
             {card.bounds.x + 4 + index % 2 * 72, card.bounds.y + 53 + index / 2 * 9, 70, 8},

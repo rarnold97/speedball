@@ -352,6 +352,55 @@ TEST(Rally, DirectionalDashBoostsBothWaysWithoutChangingVerticalMovement)
     }
 }
 
+TEST(Rally, GroundDashKeepsItsBurstAndSlidesAboutTwiceAsFar)
+{
+    for (int direction : {-1, 1}) {
+        auto match = make_match(Mode::OneVsOne, arena::MapId::Open);
+        auto& player = match.players[0];
+        player.position = {95, arena::field.bottom + player.half.y};
+        const float start = player.position.x;
+        step(match, {{{0,false,false,direction}}});
+        EXPECT_FLOAT_EQ(player.velocity.x * direction, 170.f);
+        for (int tick = 0; tick < 65; ++tick) {
+            const float speed = player.velocity.x * direction;
+            step(match, {});
+            EXPECT_LE(player.velocity.x * direction, speed);
+            EXPECT_GE(player.velocity.x * direction, 0.f);
+        }
+        EXPECT_FLOAT_EQ(player.velocity.x, 0.f);
+        EXPECT_NEAR((player.position.x - start) * direction, 51.f, 2.f); // Previously 25.5 units.
+    }
+}
+
+TEST(Rally, SlideDustStaysAtTheGroundContactAndExpiresWithoutAirbornePuffs)
+{
+    for (bool grounded : {true, false}) {
+        auto match = make_match(Mode::OneVsOne, arena::MapId::Open);
+        auto& player = match.players[0];
+        player.position = {95, grounded ? arena::field.bottom + player.half.y : 85.f};
+        player.grounded = grounded;
+        step(match, {{{0,false,false,1}}});
+        if (!grounded) {
+            for (int tick = 0; tick < 12; ++tick) {
+                EXPECT_FALSE(player.grounded);
+                EXPECT_TRUE(match.slide_dust.empty());
+                step(match, {});
+            }
+            continue;
+        }
+        ASSERT_EQ(match.slide_dust.size(), 1u);
+        EXPECT_LT(match.slide_dust.front().position.x, player.position.x);
+        EXPECT_NEAR(match.slide_dust.front().position.y, arena::field.bottom, .01f);
+        const float first_x = match.slide_dust.front().position.x;
+        for (int tick = 0; tick < 4; ++tick) step(match, {});
+        ASSERT_GE(match.slide_dust.size(), 2u);
+        EXPECT_FLOAT_EQ(match.slide_dust.front().position.x, first_x);
+        EXPECT_GT(match.slide_dust.front().age_ticks, 0);
+        for (int tick = 0; tick < 60; ++tick) step(match, {});
+        EXPECT_TRUE(match.slide_dust.empty());
+    }
+}
+
 TEST(Rally, SideDashPopsASettledBallStraightUpByOneAndAHalfCharacterHeights)
 {
     for (const bool platform : {false, true}) {

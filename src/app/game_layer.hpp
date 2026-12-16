@@ -18,7 +18,7 @@ using AudioSink = std::function<void(Music, std::span<const Sound>)>;
 class GameLayer final : public Hazel::Layer {
 public:
     explicit GameLayer(AudioSink audio = {}, AspectRatio aspect = AspectRatio::FourByThree,
-                       std::optional<std::filesystem::path> preferences_dir = {});
+                       std::optional<std::filesystem::path> preferences_dir = {}, const DlcPack* pack = nullptr);
     void OnEvent(Hazel::Event& event) override;
     void OnUpdate(Hazel::Timestep elapsed) override;
     ArenaFrame frame() const;
@@ -39,6 +39,7 @@ private:
     std::optional<std::filesystem::path> display_file_;
     int fullscreen_width_;
     ControllerSettings controller_settings_;
+    const DlcPack* pack_;
     LobbyState lobby_;
     bool confirming_exit_{};
     double title_elapsed_ms_{};
@@ -54,6 +55,7 @@ private:
     MatchClock clock_;
     std::array<std::array<bool, 2>, 4> direction_{};
     std::array<bool, 4> down_held_{};
+    std::array<float, 4> crouch_progress_{}, slide_remaining_{};
     std::array<bool, 4> jumps_{};
     std::array<bool, 4> dives_{};
     std::array<int, 4> dashes_{};

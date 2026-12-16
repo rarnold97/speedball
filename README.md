@@ -77,6 +77,16 @@ The [Windows installer smoke prototype](packaging/windows-prototype/README.md#te
 
 When release installers are available, test them on a clean target system. Install through the platform’s normal installer, launch from the app menu, verify sprites and audio, and check that uninstall removes the installed files on Windows and Linux. A build or a package inspection alone does not prove the game launches on the target OS.
 
+## DLC 1: A Nu Perspective
+
+The base game works without the add-on. To install a local copy, copy `assets/dlc/character-pack-01` into a `dlc` folder under the game's per-user SDL preferences directory and restart. Use the directory that contains `controller-bindings.json` (if you have saved a binding). Typical locations are `~/Library/Application Support/Speedball/Speedball` on macOS, `%APPDATA%\Speedball\Speedball` on Windows, and `${XDG_DATA_HOME:-$HOME/.local/share}/Speedball/Speedball` on Linux. Keep `manifest.json` directly inside `character-pack-01`. Remove that pack folder and restart to return to the base roster and music. If an application already includes a bundled pack, remove that copy too or use a fresh base build.
+
+For a bundled **development** build, configure a fresh CMake build directory with `-DSPEEDBALL_STAGE_NU_DLC=ON`; the option is off by default. Bundled packs are checked first. If DLC character assets are incomplete, the game uses the base roster; missing or incomplete DLC title art falls back to the base title without disabling the characters.
+
+After joining the lobby, use **LB / R / [** to switch character pages and **RB / T / ]** to advance biographies. The first page is the original roster and the second is Fred, Trent, Chester, and Maynard. DLC characters use their own scoring quips and death quotes. Crouch and slide use the supplied companion sheets when available, without changing collisions.
+
+Only add approved MP3s to the installed pack's `audio/music/` (see the [contribution guide](dlc/a-nu-perspective/CONTRIBUTING.md)). Those tracks join the existing gameplay shuffle; title and lobby music are unchanged. For local auditioning, `-DSPEEDBALL_STAGE_NU_MUSIC=ON` additionally stages the contributor MP3s when `SPEEDBALL_STAGE_NU_DLC` is on. Keep the music option off for distribution unless rights have been confirmed; neither option includes the source video. Confirm rights before distributing the pack.
+
 ## Audio
 
 The supplied title track loops on the title screen. The game-over track plays once when the final banner appears. Jumps, player–ball impacts and deaths use the approved WAVs. The supplied *Meteora* 8-bit edit loops through character selection and map voting. At kickoff, gameplay switches to a shuffle of every MP3 in `soundtrack/music`. Each track gets one turn per cycle; the next cycle uses a different order. Pausing suspends the current track, and your place in the shuffle carries through rematches until you quit the app. Gameplay tracks use fixed, per-track gains based on measured integrated loudness (−24 LUFS target, −4 dBTP music peak ceiling). This evens out perceived volume without modifying the MP3s, compressing their dynamics, or changing the system volume. If there is no audio device, the game can still run silently.

@@ -22,6 +22,8 @@ constexpr Vec2 player_ball_half{7.f, 12.f};
 constexpr Vec2 player_ball_center{0.f, 5.f};
 constexpr float ball_gravity = 224.f;
 constexpr int dash_pop_ticks = 9;
+constexpr float slide_braking = 300.f;
+constexpr int dust_spacing_ticks = 4;
 // The four idle sprites are roughly 25 arena units tall, excluding transparent padding.
 constexpr float dash_pop_height = 1.5f * 25.f;
 
@@ -304,6 +306,8 @@ TickEvents step(Match& match, const std::array<SeatAction, 4>& actions)
         }
         return events;
     }
+    for (auto& dust : match.slide_dust) ++dust.age_ticks;
+    std::erase_if(match.slide_dust, [](const SlideDust& dust) { return dust.age_ticks >= slide_dust_lifetime_ticks; });
     for (auto& orb : match.jump_orbs) ++orb.age_ticks;
     std::erase_if(match.jump_orbs, [](const JumpOrb& orb) { return orb.age_ticks >= jump_orb_lifetime_ticks; });
     const auto& layout = arena::layout(match.map);
@@ -347,14 +351,17 @@ TickEvents step(Match& match, const std::array<SeatAction, 4>& actions)
         else if (actions[i].dash != 0) match.facing_left[i] = actions[i].dash < 0;
         const bool grounded = p.grounded;
         const float target = input*86;
-        const float acceleration = (grounded ? 600 : 210)*tick_seconds;
+        auto& slide = match.ground_slides[i];
+        if (!grounded || input * slide.direction < 0 || p.velocity.x * slide.direction <= std::abs(target)) slide = {};
+        const float acceleration = (slide.direction ? slide_braking : grounded ? 600.f : 210.f) * tick_seconds;
         if (grounded || std::abs(p.velocity.x) < std::abs(target) || p.velocity.x*input < 0)
             p.velocity.x += std::clamp(target-p.velocity.x, -acceleration, acceleration);
         if (actions[i].dash != 0) {
             const float direction = actions[i].dash < 0 ? -1.f : 1.f;
             const float forward_speed = std::max(0.f, p.velocity.x * direction);
             p.velocity.x = direction * std::min(420.f, forward_speed + 170.f);
-            match.side_dashes[i] = {actions[i].dash < 0 ? -1 : 1, dash_pop_ticks};
+            match.side_dashes[i] = {static_cast<int>(direction), dash_pop_ticks};
+            slide = {grounded ? static_cast<int>(direction) : 0};
         }
         p.velocity.y -= 310*tick_seconds;
         if (actions[i].dive && !grounded) {
@@ -379,6 +386,9 @@ TickEvents step(Match& match, const std::array<SeatAction, 4>& actions)
         rate[i] = player_rate(layout, p.position);
         auto& drop = match.dropping_through[i];
         discontinuous[i] = advance(layout, p, rate[i], i, events, drop);
+        if (!p.grounded || discontinuous[i] || p.velocity.x * slide.direction <= std::abs(target)) slide = {};
+        if (slide.direction && slide.ticks++ % dust_spacing_ticks == 0)
+            match.slide_dust.push_back({{p.position.x - slide.direction * p.half.x, p.position.y - p.half.y}, slide.direction});
         if (drop) {
             const auto& ignored = layout.solids[*drop];
             if (p.position.y + p.half.y <= ignored.bottom || p.position.y - p.half.y >= ignored.top ||
@@ -546,6 +556,8 @@ TickEvents step(Match& match, const std::array<SeatAction, 4>& actions)
         match.exempt_shooter.reset();
         const bool right = match.defending == Side::Right;
         if (--match.segments[right] == 0) match.winner = right ? Side::Left : Side::Right;
+        match.ground_slides = {};
+        match.slide_dust.clear();
         match.phase = Phase::Dissolving;
         match.dissolve_remaining = goal_sequence_ticks(match.winner.has_value());
         for (int i = 0; i < match.seat_count; ++i)
