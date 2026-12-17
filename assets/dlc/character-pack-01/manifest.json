@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 1,
+  "id": "character-pack-01",
+  "version": "1.7.0",
+  "type": "character-pack",
+  "characters": [
+    {
+      "id": "05-backwards-cap",
+      "sheets": {
+        "right": {
+          "image": "sprites/characters/05-backwards-cap/sheets/05-backwards-cap-right.png",
+          "metadata": "sprites/characters/05-backwards-cap/sheets/05-backwards-cap-right.json"
+        },
+        "left": {
+          "image": "sprites/characters/05-backwards-cap/sheets/05-backwards-cap-left.png",
+          "metadata": "sprites/characters/05-backwards-cap/sheets/05-backwards-cap-left.json"
+        }
+      },
+      "displayName": "Fred",
+      "dialogue": "dialogue/fred.json",
+      "bioName": "Fred Durst",
+      "bio": "In an eternal struggle against the chocolate starfish, he drinks hotdog flavored water to mask the pain. Behind blue eyes, he conceals all his pain. But if you mess with his shit, he will skin your ass raw and knock your fucking face in, so watch out. Yeah.",
+      "crouchSheets": {
+        "right": {
+          "image": "sprites/characters/05-backwards-cap/sheets/05-backwards-cap-crouch-right.png",
+          "metadata": "sprites/characters/05-backwards-cap/sheets/05-backwards-cap-crouch-right.json"
+        },
+        "left": {
+          "image": "sprites/characters/05-backwards-cap/sheets/05-backwards-cap-crouch-left.png",
+          "metadata": "sprites/characters/05-backwards-cap/sheets/05-backwards-cap-crouch-left.json"
+        }
+      }
+    },
+    {
+      "id": "06-black-leather",
+      "sheets": {
+        "right": {
+          "image": "sprites/characters/06-black-leather/sheets/06-black-leather-right.png",
+          "metadata": "sprites/characters/06-black-leather/sheets/06-black-leather-right.json"
+        },
+        "left": {
+          "image": "sprites/characters/06-black-leather/sheets/06-black-leather-left.png",
+          "metadata": "sprites/characters/06-black-leather/sheets/06-black-leather-left.json"
+        }
+      },
+      "displayName": "Trent",
+      "dialogue": "dialogue/trent.json",
+      "bioName": "Trent",
+      "bio": "After not only hurting others, he has hurt himself. Feeling like there is nothing left, he seeks to be closer to God, but not in the ways you would expect. Feeling like everyday is exactly the same, Trent enters this battlefield to march. He will fuck you like an animal. He hopes that after winning, he can start again: a million miles away",
+      "crouchSheets": {
+        "right": {
+          "image": "sprites/characters/06-black-leather/sheets/06-black-leather-crouch-right.png",
+          "metadata": "sprites/characters/06-black-leather/sheets/06-black-leather-crouch-right.json"
+        },
+        "left": {
+          "image": "sprites/characters/06-black-leather/sheets/06-black-leather-crouch-left.png",
+          "metadata": "sprites/characters/06-black-leather/sheets/06-black-leather-crouch-left.json"
+        }
+      }
+    },
+    {
+      "id": "07-flame-tattoos",
+      "sheets": {
+        "right": {
+          "image": "sprites/characters/07-flame-tattoos/sheets/07-flame-tattoos-right.png",
+          "metadata": "sprites/characters/07-flame-tattoos/sheets/07-flame-tattoos-right.json"
+        },
+        "left": {
+          "image": "sprites/characters/07-flame-tattoos/sheets/07-flame-tattoos-left.png",
+          "metadata": "sprites/characters/07-flame-tattoos/sheets/07-flame-tattoos-left.json"
+        }
+      },
+      "displayName": "Chester",
+      "dialogue": "dialogue/chester.json",
+      "bioName": "Chester",
+      "bio": "The pain he endures is so bad, it is crawling in his skin. He feels numb, and laments about what he has done, facing himself to cross out what he has done. Not knowing who to trust, he wants to take everything from the inside and throw it all away. Even though he may have given up on himself, he will make you hit the floor, putting you out of your misery while you bleed it out.",
+      "crouchSheets": {
+        "right": {
+          "image": "sprites/characters/07-flame-tattoos/sheets/07-flame-tattoos-crouch-right.png",
+          "metadata": "sprites/characters/07-flame-tattoos/sheets/07-flame-tattoos-crouch-right.json"
+        },
+        "left": {
+          "image": "sprites/characters/07-flame-tattoos/sheets/07-flame-tattoos-crouch-left.png",
+          "metadata": "sprites/characters/07-flame-tattoos/sheets/07-flame-tattoos-crouch-left.json"
+        }
+      }
+    },
+    {
+      "id": "08-stage-mic",
+      "sheets": {
+        "right": {
+          "image": "sprites/characters/08-stage-mic/sheets/08-stage-mic-right.png",
+          "metadata": "sprites/characters/08-stage-mic/sheets/08-stage-mic-right.json"
+        },
+        "left": {
+          "image": "sprites/characters/08-stage-mic/sheets/08-stage-mic-left.png",
+          "metadata": "sprites/characters/08-stage-mic/sheets/08-stage-mic-left.json"
+        }
+      },
+      "displayName": "Maynard",
+      "dialogue": "dialogue/maynard.json",
+      "bioName": "Maynard",
+      "bio": "By studying the universe, parabolas, the human genome, and the fibonacci sequence, he has realized it has all gone to shit and wants to wash it all away. He is convinced that his shadow, change is coming Therefore, he is going to smash you with his stinkfist and split you in half: right in two.",
+      "crouchSheets": {
+        "right": {
+          "image": "sprites/characters/08-stage-mic/sheets/08-stage-mic-crouch-right.png",
+          "metadata": "sprites/characters/08-stage-mic/sheets/08-stage-mic-crouch-right.json"
+        },
+        "left": {
+          "image": "sprites/characters/08-stage-mic/sheets/08-stage-mic-crouch-left.png",
+          "metadata": "sprites/characters/08-stage-mic/sheets/08-stage-mic-crouch-left.json"
+        }
+      }
+    }
+  ]
+}

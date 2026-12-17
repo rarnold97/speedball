@@ -1,4 +1,5 @@
 #include "view/arena_view.hpp"
+#include "app/dlc_pack.hpp"
 #include "view/sprites.hpp"
 #include "view/setup_view.hpp"
 #include "view/pixel_text.hpp"
@@ -90,7 +91,7 @@ void draw_layout(SDL_Renderer* r, const arena::Layout& layout, Rect bounds, bool
 struct ArenaView::Impl {
     SDL_Renderer& renderer;
     PixelFont font;
-    std::array<SpriteSheet, 8> sheets;
+    std::vector<SpriteSheet> sheets;
     std::vector<Texture> sprites;
     std::array<Texture, 2> kurt_gameplay{{{nullptr, SDL_DestroyTexture}, {nullptr, SDL_DestroyTexture}}};
     Texture smoke{nullptr, SDL_DestroyTexture};
@@ -108,9 +109,17 @@ struct ArenaView::Impl {
     }
 };
 
-ArenaView::ArenaView(SDL_Renderer& renderer, const std::filesystem::path& assets)
-    : impl_(new Impl{renderer, PixelFont(renderer), load_sheets(assets), {}})
+ArenaView::ArenaView(SDL_Renderer& renderer, const std::filesystem::path& assets, const DlcPack* pack)
+    : impl_(new Impl{renderer, PixelFont(renderer), {}, {}})
 {
+    for (auto& sheet : load_sheets(assets)) impl_->sheets.push_back(std::move(sheet));
+    if (pack) {
+        for (const auto& character : pack->characters) {
+            const auto dir = pack->root / "sprites/characters" / character.id / "sheets";
+            for (const char* facing : {"right", "left"})
+                impl_->sheets.push_back(load_movement_sheet(dir / (character.id + '-' + facing)));
+        }
+    }
     for (std::size_t i = 0; i < impl_->sheets.size(); ++i) {
         auto& sheet = impl_->sheets[i];
         impl_->sprites.push_back(impl_->texture(sheet.width, sheet.height, sheet.rgba.data()));
@@ -326,13 +335,15 @@ void ArenaView::draw_frame(const ArenaFrame& frame)
             if (frame.dissolve >= .58f) continue;
         }
         const std::size_t sheet_index = p.character * 2 + p.left;
+        if (sheet_index >= impl_->sheets.size()) continue;
         const auto& sheet = impl_->sheets[sheet_index];
         const bool is_kurt = p.character == kurt;
         auto* sprite = is_kurt ? impl_->kurt_gameplay[p.left].get() : impl_->sprites[sheet_index].get();
         const Rect f = sheet.frames[p.frame];
         const int divisor = is_kurt ? 2 : 1;
         const SDL_Rect from{f.x/divisor, f.y/divisor, f.width/divisor, f.height/divisor};
-        const SDL_Rect to{x-sheet.anchor_x/4, y-sheet.anchor_y/4, 32, 32};
+        const int sprite_height = p.crouching ? 22 : 32;
+        const SDL_Rect to{x-sheet.anchor_x/4, y-sheet.anchor_y*sprite_height/128, 32, sprite_height};
         const bool dying = defending && frame.dissolve > 0;
         const bool flash = dying && frame.dissolve < .18f && static_cast<int>(frame.dissolve * 28) % 2 == 0;
         SDL_SetTextureColorMod(sprite, 255, dying ? (flash ? 135 : 45) : 255, dying ? (flash ? 145 : 65) : 255);
@@ -400,24 +411,51 @@ void ArenaView::draw_frame(const ArenaFrame& frame)
     } else if (!frame.banner.empty()) {
         const bool blood = frame.banner_drip >= 0;
         const SDL_Color red{255, 53, 72, 255}, drip{156, 13, 31, 255};
-        const auto line_count = 1 + std::ranges::count(frame.banner, '\n');
-        const bool long_quote = frame.death_quote && line_count > 2;
         constexpr int rose_size = 11;
-        const int pitch = frame.death_quote ? (long_quote ? 30 : 31) : blood ? 25 : 14;
+        constexpr int quote_columns = 38; // 8 logical pixels per glyph at the compact quote scale.
+        const int quote_padding = frame.rose ? 43 : 30;
+        constexpr int min_quote_pitch = 14;
+        const int max_quote_rows = (arena::height - 8 - quote_padding) / min_quote_pitch;
+        std::vector<std::string_view> rows;
+        std::string_view remaining = frame.banner;
+        while (!remaining.empty()) {
+            const auto newline = remaining.find('\n');
+            auto line = remaining.substr(0, newline);
+            if (frame.death_quote) {
+                while (line.size() > quote_columns && rows.size() < static_cast<std::size_t>(max_quote_rows)) {
+                    const auto space = line.rfind(' ', quote_columns);
+                    const auto end = space == line.npos || space == 0 ? quote_columns : space;
+                    rows.push_back(line.substr(0, end));
+                    line.remove_prefix(end);
+                    line.remove_prefix(std::min(line.find_first_not_of(' '), line.size()));
+                }
+            }
+            if (frame.death_quote && rows.size() >= static_cast<std::size_t>(max_quote_rows)) {
+                rows.back() = "...";
+                break;
+            }
+            rows.push_back(line);
+            if (newline == remaining.npos) break;
+            remaining.remove_prefix(newline + 1);
+        }
+        const int line_count = static_cast<int>(rows.size());
+        const bool long_quote = frame.death_quote && (line_count > 2 ||
+            std::ranges::any_of(rows, [](std::string_view row) { return row.size() > 30; }));
+        const int pitch = frame.death_quote
+            ? std::min(long_quote ? 30 : 31, (arena::height - 8 - quote_padding) / line_count)
+            : blood ? 25 : 14;
+        const int quote_scale = long_quote ? std::min(4, (pitch - 4) / 5) : 5;
         const int panel_height = frame.death_quote
-            ? static_cast<int>(line_count) * pitch + (frame.rose ? 43 : 30)
-            : blood ? (line_count > 2 ? 94 : 76) : std::max(57, static_cast<int>(line_count)*pitch + 8);
+            ? line_count * pitch + quote_padding
+            : blood ? (line_count > 2 ? 94 : 76) : std::max(57, line_count * pitch + 8);
         const int panel_y = (arena::height - panel_height) / 2;
         const int panel_margin = frame.death_quote ? 4 : blood ? 31 : 45;
         fill({0,0,0,225}, panel_margin, panel_y, arena::width - 2 * panel_margin, panel_height);
-        std::string_view line = frame.banner;
         int y = panel_y + 7;
         int row_number = 0;
-        while (!line.empty()) {
-            const auto separator = line.find('\n');
-            const auto row = line.substr(0, separator);
+        for (const auto row : rows) {
             const bool dripping_row = blood && (frame.death_quote || row_number < 2);
-            const int scale = frame.death_quote ? (long_quote ? 4 : 5) : dripping_row ? 4 : 2;
+            const int scale = frame.death_quote ? quote_scale : dripping_row ? 4 : 2;
             const int horizontal_divisor = frame.death_quote ? 2 : 1;
             const float scale_x = static_cast<float>(scale) / horizontal_divisor;
             const int advance = static_cast<int>(pixel_text_advance * scale_x);
@@ -440,8 +478,6 @@ void ArenaView::draw_frame(const ArenaFrame& frame)
             impl_->font.draw(x, y, row, dripping_row ? red : white, scale_x, scale);
             y += blood && !frame.death_quote && row_number >= 2 ? 12 : pitch;
             ++row_number;
-            if (separator == std::string_view::npos) break;
-            line.remove_prefix(separator + 1);
         }
         if (frame.rose) {
             constexpr std::array<std::string_view, 11> rose{
@@ -493,21 +529,25 @@ void ArenaView::draw_setup(const SetupFrame& frame)
         else text(6,166,1,"LEFT / RIGHT: MAP    CONFIRM: LOCK    BACK: UNLOCK",white);
         return;
     }
-    text(8, 3, 2, "CHOOSE CHARACTER", white);
+    if (frame.has_dlc) {
+        text(6, 2, 1, frame.roster_page ? "DLC 2/2" : "BASE 1/2", white);
+        text(52, 2, 1, "ROSTER: R / [ / LB", muted);
+        text(6, 9, 1, "BIO " + std::to_string(frame.bio_page+1) + "/" + std::to_string(frame.bio_pages) + "   NEXT: T / ] / RB", white);
+    } else text(8, 3, 2, "CHOOSE CHARACTER", white);
     text(284, 3, 2, frame.mode == Mode::OneVsOne ? "1v1" : "2v2", muted);
     for (std::size_t i = 0; i < frame.cards.size(); ++i) {
         const auto& card = frame.cards[i];
         fill(card.bounds, panel);
         fill({card.bounds.x, card.bounds.y, card.bounds.width, 1}, muted);
-        const auto f = impl_->sheets[i*2].frames[0];
+        const auto f = impl_->sheets[card.character*2].frames[0];
         const SDL_Rect src{f.x, f.y, f.width, f.height};
         const auto p = card.portrait;
         const SDL_Rect dst{p.x,p.y,p.width,p.height};
-        auto* texture = impl_->sprites[i*2].get();
+        auto* texture = impl_->sprites[card.character*2].get();
         SDL_SetTextureColorMod(texture, 255, 255, 255);
         SDL_SetTextureAlphaMod(texture, 255);
         SDL_RenderCopy(r, texture, &src, &dst);
-        text(card.description_bounds.x, card.bounds.y + 2, 2, card.name, white);
+        text(card.description_bounds.x, card.bounds.y + 2, card.name.size() > 14 ? 1 : 2, card.name, white);
         constexpr SDL_Color bio_ink{215, 213, 225, 255};
         float y = static_cast<float>(card.description_bounds.y);
         for (const auto line : card.description_lines) {

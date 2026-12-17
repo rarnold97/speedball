@@ -46,6 +46,7 @@ struct Playback::Impl {
     using Track = std::unique_ptr<Mix_Music, decltype(&Mix_FreeMusic)>;
     std::array<Chunk, 3> sounds{{{nullptr, Mix_FreeChunk}, {nullptr, Mix_FreeChunk}, {nullptr, Mix_FreeChunk}}};
     std::array<Track, music_files.size()> tracks{{{nullptr, Mix_FreeMusic}, {nullptr, Mix_FreeMusic}, {nullptr, Mix_FreeMusic}}};
+    Chunk fred_goal{nullptr, Mix_FreeChunk};
     Track match_track{nullptr, Mix_FreeMusic};
     struct MatchTrack { std::filesystem::path path; int volume; };
     std::vector<MatchTrack> match_tracks;
@@ -63,6 +64,7 @@ struct Playback::Impl {
             Mix_HaltChannel(-1);
             for (auto& track : tracks) track.reset();
             for (auto& sound : sounds) sound.reset();
+            fred_goal.reset();
             Mix_CloseAudio();
         }
         if (mixer_initialized) Mix_Quit();
@@ -70,7 +72,7 @@ struct Playback::Impl {
     }
 };
 
-Playback::Playback(const std::filesystem::path& root) : impl_(std::make_unique<Impl>())
+Playback::Playback(const std::filesystem::path& root, const std::filesystem::path& dlc_audio) : impl_(std::make_unique<Impl>())
 {
     impl_->root = root;
     if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) {
@@ -94,6 +96,22 @@ Playback::Playback(const std::filesystem::path& root) : impl_(std::make_unique<I
         sound.reset(Mix_LoadWAV(utf8.c_str()));
         if (sound) Mix_VolumeChunk(sound.get(), volumes[i]);
         else std::cerr << utf8 << ": " << Mix_GetError() << '\n';
+    }
+    // Older character packs can still be used without the optional shout.
+    if (!dlc_audio.empty()) {
+        const auto path = dlc_audio / "sfx/fred-goal.wav";
+        std::error_code ec;
+        if (!std::filesystem::is_symlink(dlc_audio, ec) &&
+            !std::filesystem::is_symlink(path.parent_path(), ec) &&
+            std::filesystem::is_regular_file(std::filesystem::symlink_status(path, ec)) &&
+            std::filesystem::file_size(path, ec) <= 1024 * 1024) {
+            const auto utf8 = audio_path_utf8(path);
+            impl_->fred_goal.reset(Mix_LoadWAV(utf8.c_str()));
+            if (impl_->fred_goal) {
+                Mix_VolumeChunk(impl_->fred_goal.get(), 70);
+                Mix_ReserveChannels(1); // Keep channel zero free during simultaneous impacts and deaths.
+            } else std::cerr << utf8 << ": " << Mix_GetError() << '\n';
+        }
     }
     impl_->mp3_available = (codecs & MIX_INIT_MP3) != 0;
     if (impl_->mp3_available) {
@@ -152,6 +170,10 @@ void Playback::update(Music music, std::span<const Sound> sounds)
         }
     }
     for (Sound cue : sounds) {
+        if (cue == Sound::FredGoal) {
+            if (impl_->fred_goal) Mix_PlayChannel(0, impl_->fred_goal.get(), 0);
+            continue;
+        }
         const auto& sound = impl_->sounds[static_cast<std::size_t>(cue)];
         if (sound) Mix_PlayChannel(-1, sound.get(), 0);
     }

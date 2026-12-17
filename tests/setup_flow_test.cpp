@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include <fstream>
+
 namespace speedball {
 namespace {
 constexpr InputId keys{InputKind::Keyboard, 0};
@@ -20,6 +22,141 @@ void start_play(GameLayer& game, std::initializer_list<InputId> inputs)
 {
     ASSERT_NO_FATAL_FAILURE(lock_votes(game, inputs));
     game.OnUpdate(3.f);
+}
+
+void start_crouch_test_match(GameLayer& game, InputId other)
+{
+    const auto press = [&](InputId input, LocalButton button) { game.on_input({input, button}); };
+    for (int i = 0; i < 4; ++i) press(keys, LocalButton::Confirm);
+    press(other, LocalButton::Confirm);
+    press(other, LocalButton::Right);
+    press(other, LocalButton::Confirm);
+    press(other, LocalButton::Confirm);
+    press(keys, LocalButton::Start);
+    ASSERT_NO_FATAL_FAILURE(start_play(game, {keys, other}));
+}
+
+TEST(DlcSetup, RealPackSupportsMixedRosterThroughKickoff)
+{
+    const auto pack = discover_dlc(std::filesystem::path(SPEEDBALL_TEST_DLC_PACK).parent_path().parent_path(), {});
+    ASSERT_TRUE(pack);
+    GameLayer game({}, AspectRatio::FourByThree, {}, &*pack);
+    const auto other = pad(42);
+    const auto press = [&](InputId id, LocalButton button) { game.on_input({id, button}); };
+    press(keys, LocalButton::Start);
+    ASSERT_EQ(game.setup_frame()->roster_page, 0);
+    press(keys, LocalButton::Confirm);
+    press(keys, LocalButton::Confirm);
+    press(keys, LocalButton::Confirm); // Purple Layne.
+    press(other, LocalButton::Confirm);
+    press(other, LocalButton::Right);
+    press(other, LocalButton::Confirm);
+    press(other, LocalButton::RosterPage);
+    const auto dlc_page = game.setup_frame();
+    ASSERT_TRUE(dlc_page);
+    ASSERT_EQ(dlc_page->roster_page, 1);
+    EXPECT_EQ(dlc_page->cards[0].character, static_cast<int>(Character::Fred));
+    ASSERT_GT(dlc_page->bio_pages, 1u);
+    press(other, LocalButton::BioPage);
+    EXPECT_EQ(game.setup_frame()->bio_page, 1u);
+    press(other, LocalButton::Down);
+    press(other, LocalButton::Confirm); // Green Chester.
+    press(keys, LocalButton::Start);
+    ASSERT_NO_FATAL_FAILURE(start_play(game, {keys, other}));
+    ASSERT_FALSE(game.setup_frame());
+    EXPECT_EQ(game.frame().seat_count, 2);
+    EXPECT_EQ(game.frame().seats[0].character, static_cast<std::size_t>(Character::Layne));
+    EXPECT_EQ(game.frame().seats[1].character, static_cast<std::size_t>(Character::Chester));
+}
+
+TEST(CrouchSlide, DownChangesOnlyTheGroundedPoseAndPauseClearsIt)
+{
+    GameLayer game;
+    ASSERT_NO_FATAL_FAILURE(start_crouch_test_match(game, pad(42)));
+    GameLayer control;
+    ASSERT_NO_FATAL_FAILURE(start_crouch_test_match(control, pad(42)));
+    control.OnUpdate(.125f);
+    const auto standing = control.frame().seats[0];
+    game.on_input({keys, LocalButton::Down});
+    game.OnUpdate(.125f);
+    const auto crouching = game.frame().seats[0];
+    EXPECT_TRUE(crouching.crouching);
+    EXPECT_FLOAT_EQ(crouching.x, standing.x);
+    EXPECT_FLOAT_EQ(crouching.y, standing.y);
+    game.on_input({keys, LocalButton::Down, false});
+    EXPECT_FALSE(game.frame().seats[0].crouching);
+    game.on_input({keys, LocalButton::Start});
+    game.on_input({keys, LocalButton::Start});
+    game.on_input({keys, LocalButton::Down});
+    ASSERT_TRUE(game.frame().seats[0].crouching);
+    game.on_input({keys, LocalButton::Start});
+    game.on_input({keys, LocalButton::Start});
+    EXPECT_FALSE(game.frame().seats[0].crouching);
+}
+
+TEST(CrouchSlide, GroundSlideUsesFacingAndSurvivesReleaseBeforeTheFirstTick)
+{
+    GameLayer game;
+    ASSERT_NO_FATAL_FAILURE(start_crouch_test_match(game, pad(42)));
+    const auto before = game.frame().seats[0];
+    game.on_input({keys, LocalButton::Down});
+    game.on_input({keys, LocalButton::Up});
+    game.OnUpdate(0.f);
+    game.on_input({keys, LocalButton::Down, false});
+    game.OnUpdate(.05f);
+    const auto after = game.frame();
+    EXPECT_GT((after.seats[0].x - before.x) * (before.left ? -1 : 1), 3.f);
+    EXPECT_FALSE(after.seats[0].airborne);
+    EXPECT_TRUE(after.jump_circles.empty());
+}
+
+TEST(CrouchSlide, DoubleDownStillDivesInMidair)
+{
+    GameLayer game;
+    ASSERT_NO_FATAL_FAILURE(start_crouch_test_match(game, pad(42)));
+    game.on_input({keys, LocalButton::Up});
+    game.OnUpdate(.05f);
+    const auto before = game.frame();
+    ASSERT_TRUE(before.seats[0].airborne);
+    ASSERT_EQ(before.jump_circles.size(), 1u);
+    game.on_input({keys, LocalButton::Down});
+    game.on_input({keys, LocalButton::Down, false});
+    game.on_input({keys, LocalButton::Down});
+    game.OnUpdate(.05f);
+    const auto after = game.frame();
+    EXPECT_GT(after.seats[0].y, before.seats[0].y);
+    EXPECT_EQ(after.jump_circles.size(), 2u);
+}
+
+TEST(CrouchSlide, RemappedControllerJumpSlidesInHeldDirectionInMidair)
+{
+    const auto dir = std::filesystem::temp_directory_path() / ("speedball-slide-" + std::to_string(std::random_device{}()));
+    ASSERT_TRUE(std::filesystem::create_directory(dir));
+    struct Cleanup { std::filesystem::path dir; ~Cleanup() { std::filesystem::remove_all(dir); } } cleanup{dir};
+    std::ofstream(dir / "controller-bindings.json") << R"({"version":1,"slots":[{"jump":"south","power":"west"},{"jump":"north","power":"west"}]})";
+    GameLayer game({}, AspectRatio::FourByThree, dir);
+    const auto other = pad(42);
+    game.on_input({other, LocalButton::ControllerConnected});
+    ASSERT_NO_FATAL_FAILURE(start_crouch_test_match(game, other));
+    const auto jump = [&] {
+        game.on_input({other, LocalButton::ControllerSettings, true, PadButton::North});
+        game.on_input({other, LocalButton::ControllerSettings, false, PadButton::North});
+    };
+    jump();
+    game.OnUpdate(.05f);
+    const auto before = game.frame().seats[1];
+    ASSERT_TRUE(before.airborne);
+    ASSERT_EQ(game.frame().jump_circles.size(), 1u);
+    game.on_input({other, LocalButton::Down, true, PadButton::DpadDown});
+    game.on_input({other, LocalButton::Right});
+    jump();
+    game.on_input({other, LocalButton::Right, false});
+    game.OnUpdate(.05f);
+    const auto after = game.frame();
+    EXPECT_GT(after.seats[1].x - before.x, 3.f);
+    EXPECT_TRUE(after.seats[1].airborne);
+    EXPECT_FALSE(after.seats[1].crouching);
+    EXPECT_EQ(after.jump_circles.size(), 1u);
 }
 
 TEST(SetupFlow, TitleDisplayShortcutWorksForPadAndKeyboardWithoutChangingGameMode)

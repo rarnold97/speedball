@@ -12,7 +12,7 @@ void check_audio_assets(const std::filesystem::path& root);
 
 class Playback {
 public:
-    explicit Playback(const std::filesystem::path& root);
+    explicit Playback(const std::filesystem::path& root, const std::filesystem::path& dlc_audio = {});
     ~Playback();
     void update(Music music, std::span<const Sound> sounds);
 

@@ -71,24 +71,35 @@ inline std::span<const std::string_view> quip_pool(Character character)
     case Character::Scott: return scott;
     case Character::Kurt: return kurt;
     case Character::Chris: return chris;
+    default: return {};
     }
-    return {};
 }
 
 class GoalQuips {
 public:
     using Lines = std::array<std::string_view, 4>;
 
-    void on_goal(const Match& match, const Roster& roster, std::mt19937& rng)
+    void on_goal(const Match& match, const Roster& roster, std::mt19937& rng, const DlcPack* pack = nullptr)
     {
         selected_ = {};
         for (int seat = 0; seat < match.seat_count; ++seat) {
             if (match.teams[seat] == match.defending) continue;
             auto& deck = decks_[seat];
             if (deck.character != roster[seat]) deck = Deck{roster[seat]};
+            const auto index = static_cast<std::size_t>(roster[seat]);
+            if (index >= 4) {
+                if (!pack || index >= character_names.size()) { deck = {}; continue; }
+                const auto& pool = pack->characters[index - 4].quips;
+                if (pool != deck.owned) {
+                    deck = Deck{roster[seat]};
+                    deck.owned = pool;
+                }
+            }
             if (deck.remaining.empty()) {
                 const auto pool = quip_pool(roster[seat]);
-                deck.remaining.assign(pool.begin(), pool.end());
+                const auto count = index < 4 ? pool.size() : deck.owned.size();
+                if (!count) continue;
+                for (std::size_t i = 0; i < count; ++i) deck.remaining.push_back(i);
                 std::ranges::shuffle(deck.remaining, rng);
                 if (deck.remaining.size() > 1 && deck.remaining.back() == deck.last)
                     std::swap(deck.remaining.front(), deck.remaining.back());
@@ -101,17 +112,26 @@ public:
     Lines visible(const Match& match) const
     {
         const int elapsed = goal_sequence_ticks(match.winner.has_value()) - match.dissolve_remaining;
-        return match.phase == Phase::Dissolving && elapsed < quip_display_ticks ? selected_ : Lines{};
+        Lines lines{};
+        if (match.phase == Phase::Dissolving && elapsed < quip_display_ticks) {
+            for (std::size_t i = 0; i < lines.size(); ++i) if (selected_[i]) {
+                const auto& deck = decks_[i];
+                lines[i] = deck.owned.empty() ? quip_pool(deck.character)[*selected_[i]] :
+                                                std::string_view(deck.owned[*selected_[i]]);
+            }
+        }
+        return lines;
     }
 
 private:
     struct Deck {
         Character character{};
-        std::vector<std::string_view> remaining{};
-        std::string_view last{};
+        std::vector<std::string> owned{};
+        std::vector<std::size_t> remaining{};
+        std::optional<std::size_t> last{};
     };
     std::array<Deck, 4> decks_{};
-    Lines selected_{};
+    std::array<std::optional<std::size_t>, 4> selected_{};
 };
 
 }

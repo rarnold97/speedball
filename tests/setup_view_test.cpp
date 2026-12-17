@@ -1,5 +1,7 @@
 #include "view/setup_view.hpp"
 
+#include "app/dlc_pack.hpp"
+
 #include <gtest/gtest.h>
 
 namespace speedball {
@@ -56,6 +58,34 @@ TEST(SetupView, FourDuplicatePicksFitWithoutCoveringCardContent)
     const auto browsing = make_setup_frame(lobby);
     EXPECT_FALSE(browsing.ready);
     EXPECT_FALSE(browsing.cards[0].badges[0].locked);
+}
+
+TEST(SetupView, DlcBioPagesFitAndCycleWithoutLosingText)
+{
+    LobbyState lobby{false};
+    lobby.roster_page = 1;
+    DlcPack pack{};
+    auto& character = pack.characters[3];
+    character.bio_name = "Long Bio";
+    for (int i = 0; i < 140; ++i) character.bio += std::to_string(i) + " ";
+    character.bio += "end";
+    auto frame = make_setup_frame(lobby, &pack);
+    ASSERT_GT(frame.bio_pages, 1u);
+    std::string joined;
+    for (; lobby.bio_page < frame.bio_pages; ++lobby.bio_page) {
+        frame = make_setup_frame(lobby, &pack);
+        const auto& card = frame.cards[3];
+        EXPECT_EQ(card.character, 7);
+        EXPECT_EQ(card.name, "Long Bio");
+        ASSERT_FALSE(card.description_lines.empty());
+        EXPECT_LE((card.description_lines.size()-1)*bio_line_pitch + 5, card.description_bounds.height);
+        for (auto line : card.description_lines) {
+            if (!joined.empty()) joined += ' ';
+            joined += line;
+        }
+    }
+    EXPECT_EQ(joined, character.bio);
+    EXPECT_EQ(make_setup_frame(lobby, &pack).bio_page, 0u);
 }
 }
 }

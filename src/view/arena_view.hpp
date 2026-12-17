@@ -13,6 +13,7 @@ struct SDL_Renderer;
 
 namespace speedball {
 
+struct DlcPack;
 struct SetupFrame;
 inline constexpr int arena_render_scale = 2;
 
@@ -24,6 +25,7 @@ struct SeatPose {
     bool airborne{};
     std::size_t character{};
     int player_number{};
+    bool crouching{};
 };
 
 inline constexpr float jump_circle_lifetime = static_cast<float>(jump_orb_lifetime_ticks * tick_seconds);
@@ -63,7 +65,7 @@ std::vector<QuipBubble> layout_quips(const ArenaFrame& frame);
 
 class ArenaView {
 public:
-    ArenaView(SDL_Renderer& renderer, const std::filesystem::path& assets);
+    ArenaView(SDL_Renderer& renderer, const std::filesystem::path& assets, const DlcPack* pack = nullptr);
     ~ArenaView();
     void draw_frame(const ArenaFrame& frame);
     void draw_setup(const SetupFrame& frame);
