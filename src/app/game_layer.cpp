@@ -8,15 +8,18 @@
 
 namespace speedball {
 
-GameLayer::GameLayer(AudioSink audio, AspectRatio aspect, std::optional<std::filesystem::path> preferences_dir)
+GameLayer::GameLayer(AudioSink audio, AspectRatio aspect, std::optional<std::filesystem::path> preferences_dir, const DlcPack* pack)
     : Hazel::Layer("Speedball"), audio_(std::move(audio)), aspect_(aspect),
       display_file_(preferences_dir ? std::optional{*preferences_dir / "fullscreen-width.txt"} : std::nullopt),
       fullscreen_width_(display_file_ ? load_fullscreen_width(*display_file_) : max_fullscreen_width_percent),
-      controller_settings_(preferences_dir ? std::optional{*preferences_dir / "controller-bindings.json"} : std::nullopt) {}
+      controller_settings_(preferences_dir ? std::optional{*preferences_dir / "controller-bindings.json"} : std::nullopt), pack_(pack) {}
 
 void GameLayer::clear_inputs()
 {
     direction_ = {};
+    down_held_ = {};
+    crouch_progress_ = {};
+    slide_remaining_ = {};
     jumps_ = {};
     dives_ = {};
     dashes_ = {};
@@ -64,7 +67,7 @@ void GameLayer::OnEvent(Hazel::Event& event)
 std::optional<SetupFrame> GameLayer::setup_frame() const
 {
     if (lineup_) return {};
-    return make_setup_frame(lobby_);
+    return make_setup_frame(lobby_, pack_);
 }
 
 ControllerSlots GameLayer::controller_slots() const
@@ -117,12 +120,13 @@ void GameLayer::on_input(LocalInputEvent event, const std::function<void()>& tog
         case Button::Confirm: action = MenuAction::Confirm; break;
         case Button::Back: action = MenuAction::Back; break;
         case Button::Start: action = MenuAction::Start; break;
+        case Button::BioPage: action = MenuAction::BioPage; break;
         case Button::Disconnected: action = MenuAction::Disconnected; break;
         default: break;
         }
         const bool was_title = lobby_.title;
         if (action) {
-            if (auto selected = handle_menu(lobby_, event.input, *action)) {
+            if (auto selected = handle_menu(lobby_, event.input, *action, pack_)) {
                 pending_ = selected;
                 reveal_remaining_ = 1.f;
             }
@@ -199,14 +203,14 @@ void GameLayer::on_input(LocalInputEvent event, const std::function<void()>& tog
         return;
     }
     if (seat < 0 || match_.paused || match_.phase != Phase::Playing || kickoff_remaining_ > 0) {
-        if (seat >= 0 && !event.pressed && (event.button == Button::Left || event.button == Button::Right))
-            direction_[seat][event.button == Button::Right] = false;
+        if (seat >= 0 && !event.pressed) {
+            if (event.button == Button::Left || event.button == Button::Right)
+                direction_[seat][event.button == Button::Right] = false;
+            if (event.button == Button::Down) down_held_[seat] = false;
+        }
         return;
     }
-    if (const auto edge = controller_settings_.gameplay_edge(seats[seat].player, event, fresh_press)) {
-        if (edge->action == ControllerAction::Jump) jumps_[seat] = true;
-        else power_edges_[seat].push_back(edge->pressed ? PowerEdge::Press : PowerEdge::Release);
-    }
+    bool jump_pressed = event.button == Button::Up && event.input.kind == InputKind::Keyboard && event.pressed;
     switch (event.button) {
     case Button::Left: case Button::Right: {
         const bool right = event.button == Button::Right;
@@ -219,17 +223,31 @@ void GameLayer::on_input(LocalInputEvent event, const std::function<void()>& tog
         held = event.pressed;
         break;
     }
-    case Button::Up:
-        if (event.input.kind == InputKind::Keyboard && event.pressed) jumps_[seat] = true;
-        break;
     case Button::Power:
         if (event.input.kind == InputKind::Keyboard)
             power_edges_[seat].push_back(event.pressed ? PowerEdge::Press : PowerEdge::Release);
         break;
-    case Button::Down:
-        if (event.pressed) dives_[seat] |= down_taps_[seat].press(DoubleTap::Clock::now());
+    case Button::Down: {
+        const bool was_down = std::exchange(down_held_[seat], event.pressed);
+        if (event.pressed && !was_down) dives_[seat] |= down_taps_[seat].press(DoubleTap::Clock::now());
         break;
+    }
     default: break;
+    }
+    if (const auto edge = controller_settings_.gameplay_edge(seats[seat].player, event, fresh_press)) {
+        if (edge->action == ControllerAction::Jump) jump_pressed = true;
+        else power_edges_[seat].push_back(edge->pressed ? PowerEdge::Press : PowerEdge::Release);
+    }
+    if (jump_pressed) {
+        if (down_held_[seat]) {
+            const int horizontal = direction_[seat][1] - direction_[seat][0];
+            dashes_[seat] = horizontal != 0 ? horizontal : (match_.facing_left[seat] ? -1 : 1);
+            slide_remaining_[seat] = .15f;
+            dives_[seat] = false;
+            down_taps_[seat] = {};
+        } else {
+            jumps_[seat] = true;
+        }
     }
 }
 
@@ -260,6 +278,11 @@ void GameLayer::OnUpdate(Hazel::Timestep elapsed)
     if (animate && match_.phase == Phase::Playing) {
         const float dt = std::clamp(elapsed.GetSeconds(), 0.f, static_cast<float>(8 * tick_seconds));
         animation_time_ += dt;
+        for (int i = 0; i < match_.seat_count; ++i) {
+            const bool crouching = down_held_[i] && match_.players[i].grounded;
+            crouch_progress_[i] = std::clamp(crouch_progress_[i] + (crouching ? dt : -dt), 0.f, .12f);
+            slide_remaining_[i] = std::max(0.f, slide_remaining_[i] - dt);
+        }
     }
     std::vector<Sound> sounds;
     for (const auto& event : clock_.advance(match_, elapsed.GetSeconds(), actions)) {
@@ -274,11 +297,17 @@ void GameLayer::OnUpdate(Hazel::Timestep elapsed)
             kickoff_remaining_ = 3;
         }
         if (event.kind == EventKind::GoalCrossing) {
+            // Team quips also include the scorer's teammate. Only the credited seat gets the shout.
+            if (audio_ && match_.last_scorer && roster_[*match_.last_scorer] == Character::Fred)
+                sounds.push_back(Sound::FredGoal);
             controller_settings_.clear_gameplay_edges();
+            down_held_ = {};
+            crouch_progress_ = {};
+            slide_remaining_ = {};
             down_taps_ = {};
             horizontal_taps_ = {};
-            quips_.on_goal(match_, roster_, quote_rng_);
-            quote_ = match_.winner ? std::nullopt : pick_goal_quote(match_, roster_, event.side, quote_rng_);
+            quips_.on_goal(match_, roster_, quote_rng_, pack_);
+            quote_ = match_.winner ? std::nullopt : pick_goal_quote(match_, roster_, event.side, quote_rng_, pack_);
         }
     }
     if (audio_) audio_(music_for(false, &match_), sounds);
@@ -298,6 +327,9 @@ ArenaFrame GameLayer::frame() const
     for (const auto& orb : match_.jump_orbs)
         result.jump_circles.push_back({orb.position.x, arena::height - orb.position.y,
                                      static_cast<float>(orb.age_ticks * tick_seconds), orb.side == Side::Right});
+    for (const auto& dust : match_.slide_dust)
+        result.slide_puffs.push_back({dust.position.x, arena::height - dust.position.y,
+                                     (dust.age_ticks + blend) / slide_dust_lifetime_ticks, dust.direction});
     result.ball_x = std::lerp(previous.ball.position.x, match_.ball.position.x, blend);
     result.ball_y = arena::height - std::lerp(previous.ball.position.y, match_.ball.position.y, blend);
     result.defending_right = match_.defending == Side::Right;
@@ -354,12 +386,21 @@ ArenaFrame GameLayer::frame() const
         const Body& before = previous.players[i];
         const bool walking = std::abs(player.velocity.x) > 5;
         const int phase = static_cast<int>(std::fmod(animation_time_, 12.f) * 12);
-        const int pose = player.grounded ? (!before.grounded ? 23 : walking ? 4 + phase % 12 : phase / 3 % 4)
+        const bool crouching = player.grounded && down_held_[i];
+        const int pose = crouching ? 0 : player.grounded ? (!before.grounded ? 23 : walking ? 4 + phase % 12 : phase / 3 % 4)
             : player.velocity.y > 50 ? 18 : player.velocity.y > 12 ? 19 : player.velocity.y >= -12 ? 20 : player.velocity.y > -50 ? 21 : 22;
         result.seats[i] = {std::lerp(before.position.x, player.position.x, blend),
                            arena::height - std::lerp(before.position.y, player.position.y, blend) + player.half.y,
                            pose, match_.facing_left[i], match_.teams[i] == Side::Right, !player.grounded,
-                           static_cast<std::size_t>(roster_[i]), lineup_->seats[i].player};
+                           static_cast<std::size_t>(roster_[i]), lineup_->seats[i].player, crouching};
+        if (slide_remaining_[i] > 0) {
+            const float tick = (.15f - slide_remaining_[i]) / tick_seconds;
+            result.seats[i].companion_frame = tick < 2 ? 4 : tick < 4 ? 5 : tick < 7 ? 6 : 7;
+        } else if (match_.ground_slides[i].direction) {
+            result.seats[i].companion_frame = std::abs(player.velocity.x) >= 55.f ? 6 : 7;
+        } else if (player.grounded && (crouching || crouch_progress_[i] > 0)) {
+            result.seats[i].companion_frame = std::min(3, static_cast<int>(crouch_progress_[i] / .03f));
+        }
     }
     return result;
 }

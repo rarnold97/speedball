@@ -1,0 +1,245 @@
+{
+  "frames": {
+    "crouch_lower": {
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 128
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 128
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 128
+      },
+      "duration": 50
+    },
+    "crouch_bend": {
+      "frame": {
+        "x": 128,
+        "y": 0,
+        "w": 128,
+        "h": 128
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 128
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 128
+      },
+      "duration": 50
+    },
+    "crouch_settle": {
+      "frame": {
+        "x": 256,
+        "y": 0,
+        "w": 128,
+        "h": 128
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 128
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 128
+      },
+      "duration": 50
+    },
+    "crouch_hold": {
+      "frame": {
+        "x": 384,
+        "y": 0,
+        "w": 128,
+        "h": 128
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 128
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 128
+      },
+      "duration": 150
+    },
+    "dash_launch": {
+      "frame": {
+        "x": 0,
+        "y": 128,
+        "w": 128,
+        "h": 128
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 128
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 128
+      },
+      "duration": 33
+    },
+    "dash_extend": {
+      "frame": {
+        "x": 128,
+        "y": 128,
+        "w": 128,
+        "h": 128
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 128
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 128
+      },
+      "duration": 34
+    },
+    "dash_slide": {
+      "frame": {
+        "x": 256,
+        "y": 128,
+        "w": 128,
+        "h": 128
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 128
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 128
+      },
+      "duration": 50
+    },
+    "dash_brake": {
+      "frame": {
+        "x": 384,
+        "y": 128,
+        "w": 128,
+        "h": 128
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 128,
+        "h": 128
+      },
+      "sourceSize": {
+        "w": 128,
+        "h": 128
+      },
+      "duration": 33
+    }
+  },
+  "meta": {
+    "image": "04-tank-top-crouch-right.png",
+    "size": {
+      "w": 512,
+      "h": 256
+    },
+    "scale": "1",
+    "format": "RGBA8888",
+    "frameTags": [
+      {
+        "name": "crouch",
+        "from": 0,
+        "to": 3,
+        "direction": "forward"
+      },
+      {
+        "name": "crouch_hold",
+        "from": 3,
+        "to": 3,
+        "direction": "forward"
+      },
+      {
+        "name": "crouch_exit",
+        "from": 0,
+        "to": 2,
+        "direction": "reverse"
+      },
+      {
+        "name": "crouch_dash",
+        "from": 4,
+        "to": 7,
+        "direction": "forward"
+      }
+    ]
+  },
+  "pivotPixels": {
+    "x": 64,
+    "y": 116
+  },
+  "animations": {
+    "crouch": {
+      "frames": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "loop": false
+    },
+    "crouch_hold": {
+      "frames": [
+        3
+      ],
+      "loop": true
+    },
+    "crouch_exit": {
+      "frames": [
+        2,
+        1,
+        0
+      ],
+      "loop": false
+    },
+    "crouch_dash": {
+      "frames": [
+        4,
+        5,
+        6,
+        7
+      ],
+      "loop": false
+    }
+  }
+}

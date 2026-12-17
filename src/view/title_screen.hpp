@@ -12,9 +12,11 @@ TitleAnimation load_title_animation(const std::filesystem::path& root);
 PngImage load_title_fallback(const std::filesystem::path& root);
 std::size_t title_frame_at(const TitleAnimation& animation, double elapsed_ms);
 
+struct DlcPack;
+
 class TitleScreen {
 public:
-    TitleScreen(SDL_Renderer& renderer, const std::filesystem::path& root);
+    TitleScreen(SDL_Renderer& renderer, const std::filesystem::path& root, const DlcPack* pack = nullptr);
     ~TitleScreen();
     void draw(Rect viewport, double elapsed_ms, Mode mode, bool borderless);
 

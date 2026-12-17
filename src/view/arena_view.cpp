@@ -1,4 +1,5 @@
 #include "view/arena_view.hpp"
+#include "app/dlc_pack.hpp"
 #include "view/sprites.hpp"
 #include "view/setup_view.hpp"
 #include "view/pixel_text.hpp"
@@ -8,6 +9,7 @@
 #include <SDL.h>
 
 #include <cmath>
+#include <cstring>
 #include <numbers>
 #include <stdexcept>
 #include <string_view>
@@ -90,12 +92,16 @@ void draw_layout(SDL_Renderer* r, const arena::Layout& layout, Rect bounds, bool
 struct ArenaView::Impl {
     SDL_Renderer& renderer;
     PixelFont font;
-    std::array<SpriteSheet, 8> sheets;
+    std::vector<SpriteSheet> sheets;
     std::vector<Texture> sprites;
+    std::vector<CompanionSheet> companions;
+    std::vector<Texture> companion_sprites;
     std::array<Texture, 2> kurt_gameplay{{{nullptr, SDL_DestroyTexture}, {nullptr, SDL_DestroyTexture}}};
     Texture smoke{nullptr, SDL_DestroyTexture};
     Texture jump_circle{nullptr, SDL_DestroyTexture};
     Texture dot{nullptr, SDL_DestroyTexture};
+
+    explicit Impl(SDL_Renderer& r) : renderer(r), font(r) {}
 
     Texture texture(int w, int h, const void* rgba)
     {
@@ -106,11 +112,74 @@ struct ArenaView::Impl {
             throw std::runtime_error(SDL_GetError());
         return t;
     }
+
+    // One reusable high-DPI cell per player, rather than four times the GPU
+    // memory for every movement and crouch sheet.
+    struct DetailCell {
+        Texture image{nullptr, SDL_DestroyTexture};
+        const std::uint8_t* source{};
+        Rect frame{};
+    };
+    std::array<DetailCell, 4> detail{};
+    std::vector<std::uint32_t> expanded;
+
+    SDL_Texture* detail_sprite(int seat, const std::vector<std::uint8_t>& pixels, int width, Rect f)
+    {
+        auto& cell = detail[seat];
+        if (cell.source == pixels.data() && cell.frame == f) return cell.image.get();
+
+        // Scale2x follows diagonal edges with existing palette colors. Clamp
+        // reads to this cell so a neighboring animation frame never bleeds in.
+        const int stride = f.width * 2;
+        expanded.resize(stride * f.height * 2);
+        const auto pixel = [&](int x, int y) {
+            std::uint32_t value;
+            const auto index = (f.y + std::clamp(y, 0, f.height-1)) * width + f.x + std::clamp(x, 0, f.width-1);
+            std::memcpy(&value, pixels.data() + index * 4, sizeof(value));
+            return value;
+        };
+        for (int y = 0; y < f.height; ++y) {
+            for (int x = 0; x < f.width; ++x) {
+                const auto center = pixel(x,y), up = pixel(x,y-1), down = pixel(x,y+1);
+                const auto left = pixel(x-1,y), right = pixel(x+1,y);
+                const bool corner = up != down && left != right;
+                auto* out = expanded.data() + 2 * (y * stride + x);
+                out[0] = corner && left == up ? left : center;
+                out[1] = corner && up == right ? right : center;
+                out[stride] = corner && left == down ? left : center;
+                out[stride+1] = corner && down == right ? right : center;
+            }
+        }
+        if (!cell.image) cell.image = texture(stride, f.height * 2, expanded.data());
+        else if (SDL_UpdateTexture(cell.image.get(), nullptr, expanded.data(), stride * 4) < 0)
+            throw std::runtime_error(SDL_GetError());
+        cell.source = pixels.data();
+        cell.frame = f;
+        return cell.image.get();
+    }
 };
 
-ArenaView::ArenaView(SDL_Renderer& renderer, const std::filesystem::path& assets)
-    : impl_(new Impl{renderer, PixelFont(renderer), load_sheets(assets), {}})
+ArenaView::ArenaView(SDL_Renderer& renderer, const std::filesystem::path& assets, const DlcPack* pack)
+    : impl_(std::make_unique<Impl>(renderer))
 {
+    const auto add_companion = [&](const std::filesystem::path& dir, const std::string& id, const char* facing) {
+        auto sheet = load_companion_sheet(dir / (id + "-crouch-" + facing));
+        impl_->companion_sprites.push_back(impl_->texture(sheet.width, sheet.height, sheet.rgba.data()));
+        impl_->companions.push_back(std::move(sheet));
+    };
+    for (auto& sheet : load_sheets(assets)) impl_->sheets.push_back(std::move(sheet));
+    for (const std::string id : base_sprite_ids)
+        for (const char* facing : {"right", "left"})
+            add_companion(assets / id / "sheets", id, facing);
+    if (pack)
+        for (const auto& character : pack->characters) {
+            const auto& id = character.id;
+            const auto dir = pack->root / "sprites/characters" / id / "sheets";
+            for (const char* facing : {"right", "left"}) {
+                impl_->sheets.push_back(load_movement_sheet(dir / (id + '-' + facing)));
+                add_companion(dir, id, facing);
+            }
+        }
     for (std::size_t i = 0; i < impl_->sheets.size(); ++i) {
         auto& sheet = impl_->sheets[i];
         impl_->sprites.push_back(impl_->texture(sheet.width, sheet.height, sheet.rgba.data()));
@@ -147,7 +216,6 @@ ArenaView::ArenaView(SDL_Renderer& renderer, const std::filesystem::path& assets
             }
             impl_->kurt_gameplay[i % 2] = impl_->texture(width, height, reduced.data());
         }
-        std::vector<std::uint8_t>{}.swap(sheet.rgba);
     }
     std::array<std::uint8_t, 64 * 64 * 4> smoke{}, jump_circle{}, dot{};
     for (int y = 0; y < 64; ++y) {
@@ -225,6 +293,8 @@ std::vector<QuipBubble> layout_quips(const ArenaFrame& frame)
 void ArenaView::draw_frame(const ArenaFrame& frame)
 {
     auto* r = &impl_->renderer;
+    float scale_x, scale_y;
+    SDL_RenderGetScale(r, &scale_x, &scale_y);
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
     const auto fill = [r](SDL_Color c, int x, int y, int w, int h) {
         SDL_SetRenderDrawColor(r, c.r, c.g, c.b, c.a);
@@ -279,6 +349,16 @@ void ArenaView::draw_frame(const ArenaFrame& frame)
     }
     if (std::ranges::any_of(frame.heat_ready, [](bool ready) { return ready; }))
         hud_text(108, 2, "POWER: F / KP0 / PAD X", flame_tip);
+    for (const auto& puff : frame.slide_puffs) {
+        const float t = std::clamp(puff.progress, 0.f, 1.f);
+        const auto alpha = static_cast<Uint8>(180.f * (1.f - t));
+        for (int i = 0; i < 3; ++i) {
+            const int x = static_cast<int>(puff.x - puff.direction * (2 + i * 2 + t * (6 + i * 2)));
+            const int y = static_cast<int>(puff.y - 2 - (4 + i) * t);
+            const int size = i == 0 ? 2 : 1;
+            fill({215, 195, 164, alpha}, x, y, size, size);
+        }
+    }
     for (const auto& circle : frame.jump_circles) {
         const float opacity = std::clamp(1.f - circle.age/jump_circle_lifetime, 0.f, 1.f);
         if (opacity == 0) continue;
@@ -326,13 +406,26 @@ void ArenaView::draw_frame(const ArenaFrame& frame)
             if (frame.dissolve >= .58f) continue;
         }
         const std::size_t sheet_index = p.character * 2 + p.left;
-        const auto& sheet = impl_->sheets[sheet_index];
-        const bool is_kurt = p.character == kurt;
-        auto* sprite = is_kurt ? impl_->kurt_gameplay[p.left].get() : impl_->sprites[sheet_index].get();
-        const Rect f = sheet.frames[p.frame];
-        const int divisor = is_kurt ? 2 : 1;
-        const SDL_Rect from{f.x/divisor, f.y/divisor, f.width/divisor, f.height/divisor};
-        const SDL_Rect to{x-sheet.anchor_x/4, y-sheet.anchor_y/4, 32, 32};
+        if (sheet_index >= impl_->sheets.size()) continue;
+        const auto& companion = impl_->companions[sheet_index];
+        const bool use_companion = p.companion_frame >= 0 &&
+            static_cast<std::size_t>(p.companion_frame) < companion.frames.size();
+        const auto& movement = impl_->sheets[sheet_index];
+        const bool use_kurt_reduction = !use_companion && p.character == kurt && scale_x <= 2 && scale_y <= 2;
+        auto* sprite = use_companion ? impl_->companion_sprites[sheet_index].get()
+            : use_kurt_reduction ? impl_->kurt_gameplay[p.left].get() : impl_->sprites[sheet_index].get();
+        const Rect f = use_companion ? companion.frames[p.companion_frame] : movement.frames[p.frame];
+        const int divisor = use_kurt_reduction ? 2 : 1;
+        SDL_Rect from{f.x/divisor, f.y/divisor, f.width/divisor, f.height/divisor};
+        if (scale_x >= 6 && scale_y >= 6) {
+            sprite = use_companion ? impl_->detail_sprite(i, companion.rgba, companion.width, f)
+                                   : impl_->detail_sprite(i, movement.rgba, movement.width, f);
+            from = {0, 0, f.width*2, f.height*2};
+        }
+        const int anchor_x = use_companion ? companion.anchor_x : movement.anchor_x;
+        const int anchor_y = use_companion ? companion.anchor_y : movement.anchor_y;
+        const int sprite_height = !use_companion && p.crouching ? 22 : 32;
+        const SDL_Rect to{x-anchor_x/4, y-anchor_y*sprite_height/128, 32, sprite_height};
         const bool dying = defending && frame.dissolve > 0;
         const bool flash = dying && frame.dissolve < .18f && static_cast<int>(frame.dissolve * 28) % 2 == 0;
         SDL_SetTextureColorMod(sprite, 255, dying ? (flash ? 135 : 45) : 255, dying ? (flash ? 145 : 65) : 255);
@@ -400,24 +493,51 @@ void ArenaView::draw_frame(const ArenaFrame& frame)
     } else if (!frame.banner.empty()) {
         const bool blood = frame.banner_drip >= 0;
         const SDL_Color red{255, 53, 72, 255}, drip{156, 13, 31, 255};
-        const auto line_count = 1 + std::ranges::count(frame.banner, '\n');
-        const bool long_quote = frame.death_quote && line_count > 2;
         constexpr int rose_size = 11;
-        const int pitch = frame.death_quote ? (long_quote ? 30 : 31) : blood ? 25 : 14;
+        constexpr int quote_columns = 38; // 8 logical pixels per glyph at the compact quote scale.
+        const int quote_padding = frame.rose ? 43 : 30;
+        constexpr int min_quote_pitch = 14;
+        const int max_quote_rows = (arena::height - 8 - quote_padding) / min_quote_pitch;
+        std::vector<std::string_view> rows;
+        std::string_view remaining = frame.banner;
+        while (!remaining.empty()) {
+            const auto newline = remaining.find('\n');
+            auto line = remaining.substr(0, newline);
+            if (frame.death_quote) {
+                while (line.size() > quote_columns && rows.size() < static_cast<std::size_t>(max_quote_rows)) {
+                    const auto space = line.rfind(' ', quote_columns);
+                    const auto end = space == line.npos || space == 0 ? quote_columns : space;
+                    rows.push_back(line.substr(0, end));
+                    line.remove_prefix(end);
+                    line.remove_prefix(std::min(line.find_first_not_of(' '), line.size()));
+                }
+            }
+            if (frame.death_quote && rows.size() >= static_cast<std::size_t>(max_quote_rows)) {
+                rows.back() = "...";
+                break;
+            }
+            rows.push_back(line);
+            if (newline == remaining.npos) break;
+            remaining.remove_prefix(newline + 1);
+        }
+        const int line_count = static_cast<int>(rows.size());
+        const bool long_quote = frame.death_quote && (line_count > 2 ||
+            std::ranges::any_of(rows, [](std::string_view row) { return row.size() > 30; }));
+        const int pitch = frame.death_quote
+            ? std::min(long_quote ? 30 : 31, (arena::height - 8 - quote_padding) / line_count)
+            : blood ? 25 : 14;
+        const int quote_scale = long_quote ? std::min(4, (pitch - 4) / 5) : 5;
         const int panel_height = frame.death_quote
-            ? static_cast<int>(line_count) * pitch + (frame.rose ? 43 : 30)
-            : blood ? (line_count > 2 ? 94 : 76) : std::max(57, static_cast<int>(line_count)*pitch + 8);
+            ? line_count * pitch + quote_padding
+            : blood ? (line_count > 2 ? 94 : 76) : std::max(57, line_count * pitch + 8);
         const int panel_y = (arena::height - panel_height) / 2;
         const int panel_margin = frame.death_quote ? 4 : blood ? 31 : 45;
         fill({0,0,0,225}, panel_margin, panel_y, arena::width - 2 * panel_margin, panel_height);
-        std::string_view line = frame.banner;
         int y = panel_y + 7;
         int row_number = 0;
-        while (!line.empty()) {
-            const auto separator = line.find('\n');
-            const auto row = line.substr(0, separator);
+        for (const auto row : rows) {
             const bool dripping_row = blood && (frame.death_quote || row_number < 2);
-            const int scale = frame.death_quote ? (long_quote ? 4 : 5) : dripping_row ? 4 : 2;
+            const int scale = frame.death_quote ? quote_scale : dripping_row ? 4 : 2;
             const int horizontal_divisor = frame.death_quote ? 2 : 1;
             const float scale_x = static_cast<float>(scale) / horizontal_divisor;
             const int advance = static_cast<int>(pixel_text_advance * scale_x);
@@ -440,8 +560,6 @@ void ArenaView::draw_frame(const ArenaFrame& frame)
             impl_->font.draw(x, y, row, dripping_row ? red : white, scale_x, scale);
             y += blood && !frame.death_quote && row_number >= 2 ? 12 : pitch;
             ++row_number;
-            if (separator == std::string_view::npos) break;
-            line.remove_prefix(separator + 1);
         }
         if (frame.rose) {
             constexpr std::array<std::string_view, 11> rose{
@@ -493,21 +611,25 @@ void ArenaView::draw_setup(const SetupFrame& frame)
         else text(6,166,1,"LEFT / RIGHT: MAP    CONFIRM: LOCK    BACK: UNLOCK",white);
         return;
     }
-    text(8, 3, 2, "CHOOSE CHARACTER", white);
+    if (frame.has_dlc) {
+        text(6, 2, 1, frame.roster_page ? "DLC 2/2" : "BASE 1/2", white);
+        text(52, 2, 1, "ROSTER: LEFT / RIGHT", muted);
+        text(6, 9, 1, "BIO " + std::to_string(frame.bio_page+1) + "/" + std::to_string(frame.bio_pages) + "   NEXT: T / ] / RB", white);
+    } else text(8, 3, 2, "CHOOSE CHARACTER", white);
     text(284, 3, 2, frame.mode == Mode::OneVsOne ? "1v1" : "2v2", muted);
     for (std::size_t i = 0; i < frame.cards.size(); ++i) {
         const auto& card = frame.cards[i];
         fill(card.bounds, panel);
         fill({card.bounds.x, card.bounds.y, card.bounds.width, 1}, muted);
-        const auto f = impl_->sheets[i*2].frames[0];
+        const auto f = impl_->sheets[card.character*2].frames[0];
         const SDL_Rect src{f.x, f.y, f.width, f.height};
         const auto p = card.portrait;
         const SDL_Rect dst{p.x,p.y,p.width,p.height};
-        auto* texture = impl_->sprites[i*2].get();
+        auto* texture = impl_->sprites[card.character*2].get();
         SDL_SetTextureColorMod(texture, 255, 255, 255);
         SDL_SetTextureAlphaMod(texture, 255);
         SDL_RenderCopy(r, texture, &src, &dst);
-        text(card.description_bounds.x, card.bounds.y + 2, 2, card.name, white);
+        text(card.description_bounds.x, card.bounds.y + 2, card.name.size() > 14 ? 1 : 2, card.name, white);
         constexpr SDL_Color bio_ink{215, 213, 225, 255};
         float y = static_cast<float>(card.description_bounds.y);
         for (const auto line : card.description_lines) {

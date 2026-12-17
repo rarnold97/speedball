@@ -4,7 +4,7 @@
 
 namespace speedball {
 
-enum class Sound { Jump, BallHit, Death };
+enum class Sound { Jump, BallHit, Death, FredGoal };
 enum class Music { None, Title, Lobby, GameOver, Match, MatchPaused };
 
 inline std::optional<Sound> sound_for(EventKind event)

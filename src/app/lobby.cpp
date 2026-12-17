@@ -25,7 +25,7 @@ bool ready(const LobbyState& lobby)
     return !lobby.title && locked[0] == capacity && locked[1] == capacity;
 }
 
-std::optional<Lineup> handle_menu(LobbyState& lobby, InputId input, MenuAction action)
+std::optional<Lineup> handle_menu(LobbyState& lobby, InputId input, MenuAction action, const DlcPack* pack)
 {
     if (input.kind == InputKind::Keyboard && (input.instance < 0 || input.instance > 1)) return {};
     if (lobby.title) {
@@ -78,6 +78,8 @@ std::optional<Lineup> handle_menu(LobbyState& lobby, InputId input, MenuAction a
         lobby.voting = true;
         lobby.winner.reset();
         for (auto& voter : lobby.seats) { voter.vote = {}; voter.vote_locked = false; }
+    } else if (pack && action == MenuAction::BioPage) {
+        ++lobby.bio_page;
     } else if (!seat->team) {
         if (action == MenuAction::Left || action == MenuAction::Right) {
             seat->cursor_team = action == MenuAction::Left ? Side::Left : Side::Right;
@@ -85,18 +87,34 @@ std::optional<Lineup> handle_menu(LobbyState& lobby, InputId input, MenuAction a
         }
         if (action == MenuAction::Confirm) {
             const int capacity = lobby.mode == Mode::OneVsOne ? 1 : 2;
-            if (std::ranges::count(lobby.seats, std::optional{seat->cursor_team}, &LobbySeat::team) < capacity)
+            if (std::ranges::count(lobby.seats, std::optional{seat->cursor_team}, &LobbySeat::team) < capacity) {
                 seat->team = seat->cursor_team;
+                seat->character = static_cast<Character>((pack ? lobby.roster_page * 4 : 0) + static_cast<int>(seat->character) % 4);
+            }
             else seat->status = "TEAM FULL";
         }
     } else if (!seat->locked) {
-        int index = static_cast<int>(seat->character);
-        if (action == MenuAction::Left) index &= 2;
-        if (action == MenuAction::Right) index |= 1;
+        if (action == MenuAction::Confirm) { seat->locked = true; return {}; }
+        if (action != MenuAction::Left && action != MenuAction::Right && action != MenuAction::Up && action != MenuAction::Down) return {};
+        const int selected = static_cast<int>(seat->character);
+        int index = selected % 4;
+        int page = pack ? selected / 4 : 0;
+        if (action == MenuAction::Left || action == MenuAction::Right) {
+            const int direction = action == MenuAction::Left ? -1 : 1;
+            const int columns = pack ? 4 : 2;
+            const int column = page * 2 + index % 2;
+            const int next = pack ? (column + direction + columns) % columns
+                                  : std::clamp(column + direction, 0, columns - 1);
+            page = next / 2;
+            index = (index & 2) + next % 2;
+        }
         if (action == MenuAction::Up) index &= 1;
         if (action == MenuAction::Down) index |= 2;
-        seat->character = static_cast<Character>(index);
-        if (action == MenuAction::Confirm) seat->locked = true;
+        seat->character = static_cast<Character>(index + page * 4);
+        if (lobby.roster_page != page) {
+            lobby.roster_page = page;
+            lobby.bio_page = 0;
+        }
     }
     return {};
 }

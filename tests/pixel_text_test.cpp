@@ -34,6 +34,14 @@ TEST(PixelText, DrawsNewDetailAtTwiceTheRasterDensityWithoutGrowingText)
     EXPECT_NE(pixel(18,9), black); // Lowercase descender remains inside the 10-pixel cell.
     EXPECT_EQ(pixel(18,10), black);
     EXPECT_EQ(pixel(23,5), black);
+
+    SDL_RenderClear(renderer.get());
+    font.draw(0, 0, ";:", {255,255,255,255});
+    ASSERT_EQ(SDL_RenderReadPixels(renderer.get(), nullptr, SDL_PIXELFORMAT_RGBA32, pixels.data(), 24 * 4), 0);
+    EXPECT_NE(pixel(2,2), black); // Upper dot
+    EXPECT_NE(pixel(2,6), black); // Lower dot
+    EXPECT_NE(pixel(1,8), black); // Descender distinguishes the semicolon from a colon
+    EXPECT_EQ(pixel(9,8), black);
 }
 }
 }

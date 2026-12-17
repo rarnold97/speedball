@@ -8,7 +8,7 @@
 
 namespace speedball {
 
-inline constexpr int setup_render_scale = 2;
+inline constexpr int setup_render_scale = 4;
 inline constexpr int bio_character_width = 3;
 inline constexpr float bio_line_pitch = 5.5f;
 
@@ -19,17 +19,20 @@ struct SetupCard {
     std::vector<std::string_view> description_lines;
     std::array<SetupBadge, 4> badges;
     int badge_count{};
+    int character{};
 };
 struct MapMarker { int player; arena::MapId map; Side team; bool locked; };
 struct SetupFrame {
     bool voting{};
     std::optional<arena::MapId> winner;
     std::vector<MapMarker> votes;
-    bool title{}, ready{};
+    bool title{}, ready{}, has_dlc{};
+    int roster_page{};
+    std::size_t bio_page{}, bio_pages{1};
     Mode mode{};
     std::array<SetupCard, 4> cards;
     std::array<std::string, 4> seat_status;
 };
-SetupFrame make_setup_frame(const LobbyState& lobby);
+SetupFrame make_setup_frame(const LobbyState& lobby, const DlcPack* pack = nullptr);
 
 }

@@ -10,7 +10,7 @@
 namespace speedball {
 namespace {
 constexpr int glyph_width = 6, glyph_height = 10;
-constexpr std::string_view characters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789[]?!'&,.:/-<>%\x7f";
+constexpr std::string_view characters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789[]?!'&,.:;/-<>%\x7f";
 constexpr int columns = 16;
 constexpr int atlas_width = columns*glyph_width;
 constexpr int atlas_height = ((characters.size()+columns-1)/columns)*glyph_height;
@@ -88,6 +88,7 @@ constexpr std::array<std::string_view, characters.size()> glyphs{
     "0000000000000c0c1800", // ,
     "0000000000000c0c0000", // .
     "00000c0c00000c0c0000", // :
+    "00000c0c00000c0c1800", // semicolon
     "030306060c0c18183030", // /
     "000000003f0000000000", // -
     "0003060c18180c060300", // <

@@ -1,5 +1,7 @@
 #include "app/lobby.hpp"
 
+#include "app/dlc_pack.hpp"
+
 #include <gtest/gtest.h>
 
 namespace speedball {
@@ -111,6 +113,47 @@ TEST(Lobby, BackUnwindsOneStepAndEmptyLobbyReturnsToTitle)
     EXPECT_FALSE(lobby.seats[0].input);
     handle_menu(lobby, keys, MenuAction::Back);
     EXPECT_TRUE(lobby.title);
+}
+
+TEST(Lobby, HorizontalNavigationCrossesPagesWithoutChangingOtherPicks)
+{
+    DlcPack pack{};
+    LobbyState lobby{false, Mode::OneVsOne};
+    auto send = [&](InputId id, MenuAction action) { handle_menu(lobby, id, action, &pack); };
+    send(keys, MenuAction::Confirm);
+    send(keys, MenuAction::Confirm);
+    send(pad(7), MenuAction::Confirm);
+    send(pad(7), MenuAction::Right);
+    send(pad(7), MenuAction::Confirm);
+    send(keys, MenuAction::Right);
+    EXPECT_EQ(lobby.seats[0].character, Character::Scott);
+    EXPECT_EQ(lobby.roster_page, 0);
+    send(keys, MenuAction::Right);
+    EXPECT_EQ(lobby.seats[0].character, Character::Fred);
+    EXPECT_EQ(lobby.roster_page, 1);
+    send(keys, MenuAction::Left);
+    EXPECT_EQ(lobby.seats[0].character, Character::Scott);
+    EXPECT_EQ(lobby.roster_page, 0);
+    send(keys, MenuAction::Down);
+    send(keys, MenuAction::Right);
+    EXPECT_EQ(lobby.seats[0].character, Character::Chester);
+    EXPECT_EQ(lobby.roster_page, 1);
+    send(pad(7), MenuAction::Confirm);
+    send(keys, MenuAction::Confirm);
+    EXPECT_TRUE(ready(lobby));
+    EXPECT_EQ(lobby.seats[1].character, Character::Layne);
+    send(pad(7), MenuAction::Left);
+    EXPECT_EQ(lobby.roster_page, 1);
+}
+
+TEST(Lobby, NewControlsAreInertWithoutPack)
+{
+    LobbyState lobby{false};
+    for (int i = 0; i < 2; ++i) handle_menu(lobby, keys, MenuAction::Confirm);
+    handle_menu(lobby, keys, MenuAction::BioPage);
+    EXPECT_EQ(lobby.roster_page, 0);
+    EXPECT_EQ(lobby.bio_page, 0u);
+    EXPECT_FALSE(lobby.seats[0].locked);
 }
 }
 }

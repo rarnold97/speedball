@@ -13,8 +13,17 @@ struct SDL_Renderer;
 
 namespace speedball {
 
+struct DlcPack;
 struct SetupFrame;
-inline constexpr int arena_render_scale = 2;
+
+// At 4x, a 32-unit player maps one-to-one onto its 128-pixel source cell.
+inline constexpr int arena_render_scale = 4;
+constexpr int arena_scale_for(int viewport_width)
+{
+    if (viewport_width >= 8 * arena::width) return 8;
+    if (viewport_width >= 6 * arena::width) return 6;
+    return arena_render_scale;
+}
 
 struct SeatPose {
     float x{}, y{};
@@ -24,11 +33,14 @@ struct SeatPose {
     bool airborne{};
     std::size_t character{};
     int player_number{};
+    bool crouching{};
+    int companion_frame{-1}; // -1: movement; 0–3: crouch transition/hold; 4–7: dash.
 };
 
 inline constexpr float jump_circle_lifetime = static_cast<float>(jump_orb_lifetime_ticks * tick_seconds);
 
 struct JumpCircle { float x, y, age; bool right_team; };
+struct SlidePuff { float x, y, progress; int direction; };
 
 
 struct PowerAimView { int seat; float dx, dy; int seconds_left; };
@@ -43,6 +55,7 @@ struct ArenaFrame {
     int seat_count{4};
     bool defending_right{true};
     std::vector<JumpCircle> jump_circles;
+    std::vector<SlidePuff> slide_puffs;
     std::string banner;
     float banner_drip{-1};
     bool kickoff_countdown{};
@@ -63,7 +76,7 @@ std::vector<QuipBubble> layout_quips(const ArenaFrame& frame);
 
 class ArenaView {
 public:
-    ArenaView(SDL_Renderer& renderer, const std::filesystem::path& assets);
+    ArenaView(SDL_Renderer& renderer, const std::filesystem::path& assets, const DlcPack* pack = nullptr);
     ~ArenaView();
     void draw_frame(const ArenaFrame& frame);
     void draw_setup(const SetupFrame& frame);

@@ -7,11 +7,29 @@
 #include <SDL.h>
 #include <SDL_mixer.h>
 #include <gtest/gtest.h>
+#include <algorithm>
 #include <cmath>
 #include <set>
+#include <fstream>
 
 namespace speedball {
 namespace {
+TEST(Audio, OptionalMusicDirectoryOnlyAddsInstalledMp3sToMatchTracks)
+{
+    namespace fs = std::filesystem;
+    const auto base = fs::path(SPEEDBALL_TEST_AUDIO) / "music";
+    const auto original = find_match_tracks(base);
+    const auto temp = fs::temp_directory_path() / ("speedball-music-" + std::to_string(std::random_device{}()));
+    ASSERT_TRUE(fs::create_directory(temp));
+    struct Cleanup { fs::path path; ~Cleanup() { std::error_code ec; fs::remove_all(path, ec); } } cleanup{temp};
+    EXPECT_EQ(find_match_tracks(base, temp / "missing"), original);
+    std::ofstream(temp / "approved.MP3").put(0);
+    std::ofstream(temp / "reference.webm").put(0);
+    auto expected = original;
+    expected.push_back(temp / "approved.MP3");
+    EXPECT_EQ(find_match_tracks(base, temp), expected);
+}
+
 TEST(Audio, RoutesMatchEventsAndStartsFinalMusicWhenTheBannerAppears)
 {
     EXPECT_EQ(sound_for(EventKind::Jump), Sound::Jump);
@@ -94,6 +112,71 @@ TEST(Audio, EveryShuffledTrackHasPackagedLoudnessMeasurements)
         EXPECT_LE(levels.true_peak_db + gain, -4);
     }
     EXPECT_TRUE(load_track_loudness(root / "missing-loudness.json").empty());
+}
+
+TEST(Audio, OnlyTheCreditedFredScoresAChantInTwoVsTwo)
+{
+    const auto pack = discover_dlc(std::filesystem::path(SPEEDBALL_TEST_DLC_PACK).parent_path().parent_path(), {});
+    ASSERT_TRUE(pack);
+    // Replay the same left-wing scoring run with Fred as striker, teammate, or opponent.
+    for (int fred : {0, 1, 2, -1}) {
+        SCOPED_TRACE(fred);
+        std::vector<Sound> cues;
+        GameLayer game([&](Music, std::span<const Sound> sounds) {
+            cues.insert(cues.end(), sounds.begin(), sounds.end());
+        }, AspectRatio::SixteenByNine, {}, &*pack);
+        const std::array<InputId, 4> players{{{InputKind::Keyboard, 0}, {InputKind::Keyboard, 1},
+                                              {InputKind::Controller, 20}, {InputKind::Controller, 21}}};
+        const auto press = [&](int seat, LocalButton button) { game.on_input({players[seat], button}); };
+        press(0, LocalButton::Right);
+        press(0, LocalButton::Start);
+        for (int i = 0; i < 4; ++i) {
+            press(i, LocalButton::Confirm);
+            press(i, i < 2 ? LocalButton::Left : LocalButton::Right);
+            press(i, LocalButton::Confirm);
+        }
+        if (fred >= 0) {
+            press(fred, LocalButton::Right);
+            press(fred, LocalButton::Right);
+        }
+        for (int i = 0; i < 4; ++i) {
+            press(i, LocalButton::Confirm);
+        }
+        press(0, LocalButton::Start);
+        for (int i = 0; i < 4; ++i) press(i, LocalButton::Confirm);
+        game.OnUpdate(1.f);
+        ASSERT_FALSE(game.setup_frame());
+        game.OnUpdate(3.f);
+        for (int i = 0; i < 4; ++i)
+            ASSERT_EQ(game.frame().seats[i].character == static_cast<std::size_t>(Character::Fred), i == fred);
+        press(0, LocalButton::Right);
+        for (int tick = 0; tick < 400; ++tick) {
+            if (tick == 80) game.on_input({players[0], LocalButton::Right, false});
+            if (tick >= 39 && (tick-39) % 18 == 0) press(0, LocalButton::Up);
+            game.OnUpdate(static_cast<float>(tick_seconds));
+            if (game.frame().meters[1] == 3)
+                ASSERT_EQ(std::ranges::count(cues, Sound::FredGoal), 0);
+        }
+        ASSERT_EQ(game.frame().meters[1], 2);
+        EXPECT_EQ(std::ranges::count(cues, Sound::Death), 1);
+        EXPECT_EQ(std::ranges::count(cues, Sound::FredGoal), fred == 0 ? 1 : 0);
+    }
+}
+
+TEST(Audio, FredGoalLoadsOnlyFromTheInstalledPackAndPlaysAlongsideDeath)
+{
+    ASSERT_EQ(SDL_setenv("SDL_AUDIODRIVER", "dummy", 1), 0);
+    SDL_SetMainReady();
+    const std::array goal{Sound::FredGoal, Sound::Death};
+    {
+        Playback base(SPEEDBALL_TEST_AUDIO);
+        base.update(Music::None, goal);
+        EXPECT_EQ(Mix_Playing(-1), 1);
+    }
+    Playback installed(SPEEDBALL_TEST_AUDIO, std::filesystem::path(SPEEDBALL_TEST_DLC_PACK) / "audio");
+    installed.update(Music::None, goal);
+    EXPECT_EQ(Mix_Playing(-1), 2);
+    EXPECT_EQ(Mix_Playing(0), 1);
 }
 
 TEST(Audio, GameLayerOnlyPlaysJumpAfterAnAcceptedSimulationTick)

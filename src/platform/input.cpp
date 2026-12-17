@@ -31,6 +31,8 @@ std::optional<LocalInputEvent> keyboard_button(SDL_Keycode key, bool pressed)
     case SDLK_BACKSPACE: return LocalInputEvent{{InputKind::Keyboard, 1}, Button::Back, pressed};
     case SDLK_SLASH: case SDLK_KP_0: return LocalInputEvent{{InputKind::Keyboard, 1}, Button::Power, pressed};
     case SDLK_RSHIFT: return LocalInputEvent{{InputKind::Keyboard, 1}, Button::Start, pressed};
+    case SDLK_t: return LocalInputEvent{{InputKind::Keyboard, 0}, Button::BioPage, pressed};
+    case SDLK_RIGHTBRACKET: return LocalInputEvent{{InputKind::Keyboard, 1}, Button::BioPage, pressed};
     case SDLK_F1: return LocalInputEvent{{InputKind::Keyboard, -1}, Button::ControllerSettings, pressed};
     case SDLK_ESCAPE: return LocalInputEvent{{InputKind::Keyboard, -1}, Button::Pause, pressed};
     default: return {};
@@ -126,7 +128,7 @@ void LocalInput::dispatch(const SDL_Event& event, const InputSink& sink)
     case SDL_CONTROLLER_BUTTON_BACK: sink({source, Button::Unmapped, pressed, Back}); break;
     case SDL_CONTROLLER_BUTTON_GUIDE: sink({source, Button::Unmapped, pressed, Guide}); break;
     case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: sink({source, Button::Unmapped, pressed, LeftShoulder}); break;
-    case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: sink({source, Button::Unmapped, pressed, RightShoulder}); break;
+    case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: sink({source, Button::BioPage, pressed, RightShoulder}); break;
     case SDL_CONTROLLER_BUTTON_LEFTSTICK: sink({source, Button::Unmapped, pressed, LeftStick}); break;
     case SDL_CONTROLLER_BUTTON_RIGHTSTICK: sink({source, Button::Unmapped, pressed, RightStick}); break;
     case SDL_CONTROLLER_BUTTON_MISC1: sink({source, Button::Unmapped, pressed, Misc}); break;
