@@ -51,7 +51,8 @@ TEST(DlcSetup, RealPackSupportsMixedRosterThroughKickoff)
     press(other, LocalButton::Confirm);
     press(other, LocalButton::Right);
     press(other, LocalButton::Confirm);
-    press(other, LocalButton::RosterPage);
+    press(other, LocalButton::Right);
+    press(other, LocalButton::Right);
     const auto dlc_page = game.setup_frame();
     ASSERT_TRUE(dlc_page);
     ASSERT_EQ(dlc_page->roster_page, 1);

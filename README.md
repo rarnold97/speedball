@@ -83,7 +83,7 @@ The base game works without the add-on. To install a local copy, copy `assets/dl
 
 For a bundled **development** build, configure a fresh CMake build directory with `-DSPEEDBALL_STAGE_NU_DLC=ON`; the option is off by default. Bundled packs are checked first. If DLC character assets are incomplete, the game uses the base roster; missing or incomplete DLC title art falls back to the base title without disabling the characters.
 
-After joining the lobby, use **LB / R / [** to switch character pages and **RB / T / ]** to advance biographies. The first page is the original roster and the second is Fred, Trent, Chester, and Maynard. DLC characters use their own scoring quips and death quotes. Crouch and slide use the supplied companion sheets when available, without changing collisions.
+After joining the lobby, move **Left / Right** with the D-pad, stick, or keyboard movement keys to cross between character pages and **RB / T / ]** to advance biographies. The first page is the original roster and the second is Fred, Trent, Chester, and Maynard. DLC characters use their own scoring quips and death quotes. Crouch and slide use the supplied companion sheets when available, without changing collisions.
 
 Only add approved MP3s to the installed pack's `audio/music/` (see the [contribution guide](dlc/a-nu-perspective/CONTRIBUTING.md)). Those tracks join the existing gameplay shuffle; title and lobby music are unchanged. For local auditioning, `-DSPEEDBALL_STAGE_NU_MUSIC=ON` additionally stages the contributor MP3s when `SPEEDBALL_STAGE_NU_DLC` is on. Keep the music option off for distribution unless rights have been confirmed; neither option includes the source video. Confirm rights before distributing the pack.
 

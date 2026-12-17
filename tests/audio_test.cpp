@@ -134,9 +134,13 @@ TEST(Audio, OnlyTheCreditedFredScoresAChantInTwoVsTwo)
             press(i, LocalButton::Confirm);
             press(i, i < 2 ? LocalButton::Left : LocalButton::Right);
             press(i, LocalButton::Confirm);
-            if (i == fred) press(i, LocalButton::RosterPage);
+        }
+        if (fred >= 0) {
+            press(fred, LocalButton::Right);
+            press(fred, LocalButton::Right);
+        }
+        for (int i = 0; i < 4; ++i) {
             press(i, LocalButton::Confirm);
-            if (i == fred) press(i, LocalButton::RosterPage);
         }
         press(0, LocalButton::Start);
         for (int i = 0; i < 4; ++i) press(i, LocalButton::Confirm);

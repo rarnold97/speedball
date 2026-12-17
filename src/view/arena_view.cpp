@@ -613,7 +613,7 @@ void ArenaView::draw_setup(const SetupFrame& frame)
     }
     if (frame.has_dlc) {
         text(6, 2, 1, frame.roster_page ? "DLC 2/2" : "BASE 1/2", white);
-        text(52, 2, 1, "ROSTER: R / [ / LB", muted);
+        text(52, 2, 1, "ROSTER: LEFT / RIGHT", muted);
         text(6, 9, 1, "BIO " + std::to_string(frame.bio_page+1) + "/" + std::to_string(frame.bio_pages) + "   NEXT: T / ] / RB", white);
     } else text(8, 3, 2, "CHOOSE CHARACTER", white);
     text(284, 3, 2, frame.mode == Mode::OneVsOne ? "1v1" : "2v2", muted);

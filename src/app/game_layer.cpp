@@ -120,7 +120,6 @@ void GameLayer::on_input(LocalInputEvent event, const std::function<void()>& tog
         case Button::Confirm: action = MenuAction::Confirm; break;
         case Button::Back: action = MenuAction::Back; break;
         case Button::Start: action = MenuAction::Start; break;
-        case Button::RosterPage: action = MenuAction::RosterPage; break;
         case Button::BioPage: action = MenuAction::BioPage; break;
         case Button::Disconnected: action = MenuAction::Disconnected; break;
         default: break;

@@ -8,7 +8,7 @@ namespace speedball {
 struct DlcPack;
 inline constexpr int lobby_seat_limit = 4;
 
-enum class MenuAction { Left, Right, Up, Down, Confirm, Back, Start, Disconnected, RosterPage, BioPage };
+enum class MenuAction { Left, Right, Up, Down, Confirm, Back, Start, Disconnected, BioPage };
 struct LobbySeat {
     std::optional<InputId> input;
     std::optional<Side> team;

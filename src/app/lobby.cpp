@@ -78,11 +78,6 @@ std::optional<Lineup> handle_menu(LobbyState& lobby, InputId input, MenuAction a
         lobby.voting = true;
         lobby.winner.reset();
         for (auto& voter : lobby.seats) { voter.vote = {}; voter.vote_locked = false; }
-    } else if (pack && action == MenuAction::RosterPage) {
-        lobby.roster_page ^= 1;
-        lobby.bio_page = 0;
-        if (seat->team && !seat->locked)
-            seat->character = static_cast<Character>(4 * lobby.roster_page + static_cast<int>(seat->character) % 4);
     } else if (pack && action == MenuAction::BioPage) {
         ++lobby.bio_page;
     } else if (!seat->team) {
@@ -101,12 +96,25 @@ std::optional<Lineup> handle_menu(LobbyState& lobby, InputId input, MenuAction a
     } else if (!seat->locked) {
         if (action == MenuAction::Confirm) { seat->locked = true; return {}; }
         if (action != MenuAction::Left && action != MenuAction::Right && action != MenuAction::Up && action != MenuAction::Down) return {};
-        int index = static_cast<int>(seat->character) % 4;
-        if (action == MenuAction::Left) index &= 2;
-        if (action == MenuAction::Right) index |= 1;
+        const int selected = static_cast<int>(seat->character);
+        int index = selected % 4;
+        int page = pack ? selected / 4 : 0;
+        if (action == MenuAction::Left || action == MenuAction::Right) {
+            const int direction = action == MenuAction::Left ? -1 : 1;
+            const int columns = pack ? 4 : 2;
+            const int column = page * 2 + index % 2;
+            const int next = pack ? (column + direction + columns) % columns
+                                  : std::clamp(column + direction, 0, columns - 1);
+            page = next / 2;
+            index = (index & 2) + next % 2;
+        }
         if (action == MenuAction::Up) index &= 1;
         if (action == MenuAction::Down) index |= 2;
-        seat->character = static_cast<Character>(index + (pack ? lobby.roster_page * 4 : 0));
+        seat->character = static_cast<Character>(index + page * 4);
+        if (lobby.roster_page != page) {
+            lobby.roster_page = page;
+            lobby.bio_page = 0;
+        }
     }
     return {};
 }
