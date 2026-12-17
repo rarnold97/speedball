@@ -72,6 +72,7 @@ int run_benchmark(const std::filesystem::path& assets, AspectRatio aspect, bool 
     std::vector<double> samples;
     samples.reserve(10000);
     Size last_output{};
+    int last_arena_scale = 0;
     const int status = run_game(layer, window_size_for(aspect), assets.parent_path() / "icon.png", [&](SDL_Renderer& renderer, Size output) {
         const bool borderless = is_borderless(*SDL_RenderGetWindow(&renderer));
         constexpr Size scene_size{arena::width, arena::height};
@@ -80,7 +81,7 @@ int run_benchmark(const std::filesystem::path& assets, AspectRatio aspect, bool 
         const auto setup = timed ? std::nullopt : game_layer.setup_frame();
         const auto settings = timed ? std::nullopt : game_layer.controller_settings_frame();
         if (!settings && setup && setup->title) {
-            if (!title_view) title_view = std::make_unique<TitleScreen>(renderer, assets.parent_path() / "title-screen");
+            if (!title_view) title_view = std::make_unique<TitleScreen>(renderer, assets.parent_path() / "title-screen", pack);
             title_view->draw(fit, game_layer.title_elapsed_ms(), setup->mode, borderless);
             SDL_RenderPresent(&renderer);
             return true;
@@ -94,16 +95,19 @@ int run_benchmark(const std::filesystem::path& assets, AspectRatio aspect, bool 
             std::cout << "renderer=" << (info.name ? info.name : "unknown") << '\n';
             start = last_present = Clock::now();
         }
-        // Keep drawing in arena units; the larger target samples twice the sprite detail on each axis.
+        // Use the fitted drawable width, including Retina scaling and letterboxing.
         const bool menu = settings || setup;
-        const int scene_scale = menu ? setup_render_scale : arena_render_scale;
+        const int scene_scale = menu ? setup_render_scale : arena_scale_for(fit.width);
         auto& scene = menu ? setup_scene : arena_scene;
-        if (!scene) {
+        if (!scene || (!menu && last_arena_scale != scene_scale)) {
+            if (!menu) last_arena_scale = scene_scale;
             scene.reset(SDL_CreateTexture(&renderer, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET,
                                           arena::width * scene_scale, arena::height * scene_scale));
-            if (!scene || SDL_SetTextureScaleMode(scene.get(), SDL_ScaleModeNearest) < 0)
-                throw std::runtime_error(SDL_GetError());
+            if (!scene) throw std::runtime_error(SDL_GetError());
         }
+        // At small window sizes, keep thin outlines visible when shrinking the scene.
+        const auto filter = fit.width < arena::width * scene_scale ? SDL_ScaleModeLinear : SDL_ScaleModeNearest;
+        if (SDL_SetTextureScaleMode(scene.get(), filter) < 0) throw std::runtime_error(SDL_GetError());
         const auto before = Clock::now();
         const float elapsed = timed ? std::chrono::duration<float>(before - start).count() : 0.f;
         if (SDL_SetRenderTarget(&renderer, scene.get()) < 0 ||

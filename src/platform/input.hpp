@@ -17,7 +17,7 @@ struct InputId {
     bool operator==(const InputId&) const = default;
 };
 enum class LocalButton { Left, Right, Up, Down, Confirm, Back, Start, Pause, Power, Disconnected,
-                         ControllerConnected, ControllerSettings, RosterPage, BioPage, Unmapped };
+                         ControllerConnected, ControllerSettings, BioPage, Unmapped };
 enum class PadButton { South, East, West, North, LeftShoulder, RightShoulder, LeftStick, RightStick,
                        Back, Guide, Start, DpadLeft, DpadRight, DpadUp, DpadDown,
                        Misc, Paddle1, Paddle2, Paddle3, Paddle4, Touchpad, Count };

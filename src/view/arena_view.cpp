@@ -9,6 +9,7 @@
 #include <SDL.h>
 
 #include <cmath>
+#include <cstring>
 #include <numbers>
 #include <stdexcept>
 #include <string_view>
@@ -93,10 +94,14 @@ struct ArenaView::Impl {
     PixelFont font;
     std::vector<SpriteSheet> sheets;
     std::vector<Texture> sprites;
+    std::vector<CompanionSheet> companions;
+    std::vector<Texture> companion_sprites;
     std::array<Texture, 2> kurt_gameplay{{{nullptr, SDL_DestroyTexture}, {nullptr, SDL_DestroyTexture}}};
     Texture smoke{nullptr, SDL_DestroyTexture};
     Texture jump_circle{nullptr, SDL_DestroyTexture};
     Texture dot{nullptr, SDL_DestroyTexture};
+
+    explicit Impl(SDL_Renderer& r) : renderer(r), font(r) {}
 
     Texture texture(int w, int h, const void* rgba)
     {
@@ -107,19 +112,74 @@ struct ArenaView::Impl {
             throw std::runtime_error(SDL_GetError());
         return t;
     }
+
+    // One reusable high-DPI cell per player, rather than four times the GPU
+    // memory for every movement and crouch sheet.
+    struct DetailCell {
+        Texture image{nullptr, SDL_DestroyTexture};
+        const std::uint8_t* source{};
+        Rect frame{};
+    };
+    std::array<DetailCell, 4> detail{};
+    std::vector<std::uint32_t> expanded;
+
+    SDL_Texture* detail_sprite(int seat, const std::vector<std::uint8_t>& pixels, int width, Rect f)
+    {
+        auto& cell = detail[seat];
+        if (cell.source == pixels.data() && cell.frame == f) return cell.image.get();
+
+        // Scale2x follows diagonal edges with existing palette colors. Clamp
+        // reads to this cell so a neighboring animation frame never bleeds in.
+        const int stride = f.width * 2;
+        expanded.resize(stride * f.height * 2);
+        const auto pixel = [&](int x, int y) {
+            std::uint32_t value;
+            const auto index = (f.y + std::clamp(y, 0, f.height-1)) * width + f.x + std::clamp(x, 0, f.width-1);
+            std::memcpy(&value, pixels.data() + index * 4, sizeof(value));
+            return value;
+        };
+        for (int y = 0; y < f.height; ++y) {
+            for (int x = 0; x < f.width; ++x) {
+                const auto center = pixel(x,y), up = pixel(x,y-1), down = pixel(x,y+1);
+                const auto left = pixel(x-1,y), right = pixel(x+1,y);
+                const bool corner = up != down && left != right;
+                auto* out = expanded.data() + 2 * (y * stride + x);
+                out[0] = corner && left == up ? left : center;
+                out[1] = corner && up == right ? right : center;
+                out[stride] = corner && left == down ? left : center;
+                out[stride+1] = corner && down == right ? right : center;
+            }
+        }
+        if (!cell.image) cell.image = texture(stride, f.height * 2, expanded.data());
+        else if (SDL_UpdateTexture(cell.image.get(), nullptr, expanded.data(), stride * 4) < 0)
+            throw std::runtime_error(SDL_GetError());
+        cell.source = pixels.data();
+        cell.frame = f;
+        return cell.image.get();
+    }
 };
 
 ArenaView::ArenaView(SDL_Renderer& renderer, const std::filesystem::path& assets, const DlcPack* pack)
-    : impl_(new Impl{renderer, PixelFont(renderer), {}, {}})
+    : impl_(std::make_unique<Impl>(renderer))
 {
+    const auto add_companion = [&](const std::filesystem::path& dir, const std::string& id, const char* facing) {
+        auto sheet = load_companion_sheet(dir / (id + "-crouch-" + facing));
+        impl_->companion_sprites.push_back(impl_->texture(sheet.width, sheet.height, sheet.rgba.data()));
+        impl_->companions.push_back(std::move(sheet));
+    };
     for (auto& sheet : load_sheets(assets)) impl_->sheets.push_back(std::move(sheet));
-    if (pack) {
+    for (const std::string id : base_sprite_ids)
+        for (const char* facing : {"right", "left"})
+            add_companion(assets / id / "sheets", id, facing);
+    if (pack)
         for (const auto& character : pack->characters) {
-            const auto dir = pack->root / "sprites/characters" / character.id / "sheets";
-            for (const char* facing : {"right", "left"})
-                impl_->sheets.push_back(load_movement_sheet(dir / (character.id + '-' + facing)));
+            const auto& id = character.id;
+            const auto dir = pack->root / "sprites/characters" / id / "sheets";
+            for (const char* facing : {"right", "left"}) {
+                impl_->sheets.push_back(load_movement_sheet(dir / (id + '-' + facing)));
+                add_companion(dir, id, facing);
+            }
         }
-    }
     for (std::size_t i = 0; i < impl_->sheets.size(); ++i) {
         auto& sheet = impl_->sheets[i];
         impl_->sprites.push_back(impl_->texture(sheet.width, sheet.height, sheet.rgba.data()));
@@ -156,7 +216,6 @@ ArenaView::ArenaView(SDL_Renderer& renderer, const std::filesystem::path& assets
             }
             impl_->kurt_gameplay[i % 2] = impl_->texture(width, height, reduced.data());
         }
-        std::vector<std::uint8_t>{}.swap(sheet.rgba);
     }
     std::array<std::uint8_t, 64 * 64 * 4> smoke{}, jump_circle{}, dot{};
     for (int y = 0; y < 64; ++y) {
@@ -234,6 +293,8 @@ std::vector<QuipBubble> layout_quips(const ArenaFrame& frame)
 void ArenaView::draw_frame(const ArenaFrame& frame)
 {
     auto* r = &impl_->renderer;
+    float scale_x, scale_y;
+    SDL_RenderGetScale(r, &scale_x, &scale_y);
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
     const auto fill = [r](SDL_Color c, int x, int y, int w, int h) {
         SDL_SetRenderDrawColor(r, c.r, c.g, c.b, c.a);
@@ -288,6 +349,16 @@ void ArenaView::draw_frame(const ArenaFrame& frame)
     }
     if (std::ranges::any_of(frame.heat_ready, [](bool ready) { return ready; }))
         hud_text(108, 2, "POWER: F / KP0 / PAD X", flame_tip);
+    for (const auto& puff : frame.slide_puffs) {
+        const float t = std::clamp(puff.progress, 0.f, 1.f);
+        const auto alpha = static_cast<Uint8>(180.f * (1.f - t));
+        for (int i = 0; i < 3; ++i) {
+            const int x = static_cast<int>(puff.x - puff.direction * (2 + i * 2 + t * (6 + i * 2)));
+            const int y = static_cast<int>(puff.y - 2 - (4 + i) * t);
+            const int size = i == 0 ? 2 : 1;
+            fill({215, 195, 164, alpha}, x, y, size, size);
+        }
+    }
     for (const auto& circle : frame.jump_circles) {
         const float opacity = std::clamp(1.f - circle.age/jump_circle_lifetime, 0.f, 1.f);
         if (opacity == 0) continue;
@@ -336,14 +407,25 @@ void ArenaView::draw_frame(const ArenaFrame& frame)
         }
         const std::size_t sheet_index = p.character * 2 + p.left;
         if (sheet_index >= impl_->sheets.size()) continue;
-        const auto& sheet = impl_->sheets[sheet_index];
-        const bool is_kurt = p.character == kurt;
-        auto* sprite = is_kurt ? impl_->kurt_gameplay[p.left].get() : impl_->sprites[sheet_index].get();
-        const Rect f = sheet.frames[p.frame];
-        const int divisor = is_kurt ? 2 : 1;
-        const SDL_Rect from{f.x/divisor, f.y/divisor, f.width/divisor, f.height/divisor};
-        const int sprite_height = p.crouching ? 22 : 32;
-        const SDL_Rect to{x-sheet.anchor_x/4, y-sheet.anchor_y*sprite_height/128, 32, sprite_height};
+        const auto& companion = impl_->companions[sheet_index];
+        const bool use_companion = p.companion_frame >= 0 &&
+            static_cast<std::size_t>(p.companion_frame) < companion.frames.size();
+        const auto& movement = impl_->sheets[sheet_index];
+        const bool use_kurt_reduction = !use_companion && p.character == kurt && scale_x <= 2 && scale_y <= 2;
+        auto* sprite = use_companion ? impl_->companion_sprites[sheet_index].get()
+            : use_kurt_reduction ? impl_->kurt_gameplay[p.left].get() : impl_->sprites[sheet_index].get();
+        const Rect f = use_companion ? companion.frames[p.companion_frame] : movement.frames[p.frame];
+        const int divisor = use_kurt_reduction ? 2 : 1;
+        SDL_Rect from{f.x/divisor, f.y/divisor, f.width/divisor, f.height/divisor};
+        if (scale_x >= 6 && scale_y >= 6) {
+            sprite = use_companion ? impl_->detail_sprite(i, companion.rgba, companion.width, f)
+                                   : impl_->detail_sprite(i, movement.rgba, movement.width, f);
+            from = {0, 0, f.width*2, f.height*2};
+        }
+        const int anchor_x = use_companion ? companion.anchor_x : movement.anchor_x;
+        const int anchor_y = use_companion ? companion.anchor_y : movement.anchor_y;
+        const int sprite_height = !use_companion && p.crouching ? 22 : 32;
+        const SDL_Rect to{x-anchor_x/4, y-anchor_y*sprite_height/128, 32, sprite_height};
         const bool dying = defending && frame.dissolve > 0;
         const bool flash = dying && frame.dissolve < .18f && static_cast<int>(frame.dissolve * 28) % 2 == 0;
         SDL_SetTextureColorMod(sprite, 255, dying ? (flash ? 135 : 45) : 255, dying ? (flash ? 145 : 65) : 255);
@@ -531,7 +613,7 @@ void ArenaView::draw_setup(const SetupFrame& frame)
     }
     if (frame.has_dlc) {
         text(6, 2, 1, frame.roster_page ? "DLC 2/2" : "BASE 1/2", white);
-        text(52, 2, 1, "ROSTER: R / [ / LB", muted);
+        text(52, 2, 1, "ROSTER: LEFT / RIGHT", muted);
         text(6, 9, 1, "BIO " + std::to_string(frame.bio_page+1) + "/" + std::to_string(frame.bio_pages) + "   NEXT: T / ] / RB", white);
     } else text(8, 3, 2, "CHOOSE CHARACTER", white);
     text(284, 3, 2, frame.mode == Mode::OneVsOne ? "1v1" : "2v2", muted);

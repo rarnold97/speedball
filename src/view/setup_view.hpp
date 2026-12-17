@@ -8,7 +8,7 @@
 
 namespace speedball {
 
-inline constexpr int setup_render_scale = 2;
+inline constexpr int setup_render_scale = 4;
 inline constexpr int bio_character_width = 3;
 inline constexpr float bio_line_pitch = 5.5f;
 

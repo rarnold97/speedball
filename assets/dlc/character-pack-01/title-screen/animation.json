@@ -1,0 +1,73 @@
+{
+  "frameSize": {
+    "w": 1280,
+    "h": 720
+  },
+  "frameCount": 4,
+  "durationMs": 350,
+  "loop": true,
+  "loopDurationMs": 1400,
+  "frames": [
+    {
+      "file": "frames/title-00.png",
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 720,
+      "durationMs": 350,
+      "transition": {
+        "file": "frames/between-00.png",
+        "durationMs": 175
+      }
+    },
+    {
+      "file": "frames/title-01.png",
+      "x": 1280,
+      "y": 0,
+      "w": 1280,
+      "h": 720,
+      "durationMs": 350,
+      "transition": {
+        "file": "frames/between-01.png",
+        "durationMs": 115
+      }
+    },
+    {
+      "file": "frames/title-02.png",
+      "x": 0,
+      "y": 720,
+      "w": 1280,
+      "h": 720,
+      "durationMs": 350,
+      "transition": {
+        "file": "frames/between-02.png",
+        "durationMs": 175
+      }
+    },
+    {
+      "file": "frames/title-03.png",
+      "x": 1280,
+      "y": 720,
+      "w": 1280,
+      "h": 720,
+      "durationMs": 350,
+      "transition": {
+        "file": "frames/between-03.png",
+        "durationMs": 115
+      }
+    }
+  ],
+  "filter": "nearest",
+  "background": "black",
+  "chesterBreathLoop": true,
+  "overlay": {
+    "file": "spin.png",
+    "columns": 4,
+    "rows": 3,
+    "w": 320,
+    "h": 256,
+    "x": 480,
+    "y": 112,
+    "loopDurationMs": 2800
+  }
+}

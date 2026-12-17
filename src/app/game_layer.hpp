@@ -55,6 +55,7 @@ private:
     MatchClock clock_;
     std::array<std::array<bool, 2>, 4> direction_{};
     std::array<bool, 4> down_held_{};
+    std::array<float, 4> crouch_progress_{}, slide_remaining_{};
     std::array<bool, 4> jumps_{};
     std::array<bool, 4> dives_{};
     std::array<int, 4> dashes_{};

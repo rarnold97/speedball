@@ -8,7 +8,7 @@
 
 namespace speedball {
 
-std::vector<std::filesystem::path> find_match_tracks(const std::filesystem::path& directory);
+std::vector<std::filesystem::path> find_match_tracks(const std::filesystem::path& directory, const std::filesystem::path& extra = {});
 
 class ShuffleCycle {
 public:
