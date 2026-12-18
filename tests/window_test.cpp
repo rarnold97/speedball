@@ -32,6 +32,20 @@ TEST(Viewport, CrtWidthSqueezesTheFittedImageWithoutChangingItsHeight)
     EXPECT_EQ(fullscreen_viewport({0,0}, AspectRatio::FourByThree, {320,180}, 70), Rect{});
 }
 
+TEST(WindowMode, RetroPieAloneRequestsFullscreenDesktopAndF10Exit)
+{
+    SDL_Event key{};
+    key.type = SDL_KEYDOWN;
+    key.key.keysym.sym = SDLK_F10;
+    for (bool enabled : {false, true}) {
+        EXPECT_EQ(launch_window_flags(enabled) & SDL_WINDOW_FULLSCREEN_DESKTOP,
+                  enabled ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0u);
+        RetroPieExit shortcut{enabled};
+        shortcut.observe(key, 0);
+        EXPECT_EQ(shortcut.exit_requested(0), enabled);
+    }
+}
+
 TEST(WindowMode, TogglesDesktopFullscreenAndRestoresWindowedSize)
 {
     SDL_SetMainReady();

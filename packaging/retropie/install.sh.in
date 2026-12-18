@@ -1,0 +1,14 @@
+#!/bin/bash
+if ! command -v python3 >/dev/null 2>&1; then
+    echo 'Speedball requires Python 3. Restore python3 on RetroPie and try again.' >&2
+    if [[ -t 0 ]]; then
+        printf 'Press Enter to return.' >&2
+        read -r
+    fi
+    exit 1
+fi
+# Keep stdin connected to the player, not the embedded source.
+exec python3 -I -B /dev/fd/3 "$0" "$@" 3<<'SPEEDBALL_INSTALLER'
+@INSTALLER_PY@
+main('@PAYLOAD_SHA256@', r'''@LAUNCHER@''')
+SPEEDBALL_INSTALLER

@@ -19,7 +19,7 @@ jobs:
   platform:
     name: ${{ matrix.stage }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 50
+    timeout-minutes: ${{ matrix.family == 'retropie' && 180 || 50 }}
     strategy:
       fail-fast: false
       matrix:
@@ -39,6 +39,9 @@ jobs:
           - stage: el9-x86_64
             runner: ubuntu-24.04
             family: linux
+          - stage: retropie-rpi4-armhf
+            runner: ubuntu-24.04
+            family: retropie
     env:
       SOURCE_SHA: ${{ inputs.source_sha }}
       RELEASE_VERSION: ${{ inputs.version }}
@@ -86,6 +89,21 @@ jobs:
       - name: Build, test and smoke-test Linux package in containers
         if: matrix.family == 'linux'
         run: bash packaging/linux/build-and-test.sh "$STAGE" "$RELEASE_VERSION" "dist/$STAGE"
+      - name: Set up ARMv7 emulation for Buster
+        if: matrix.family == 'retropie'
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm
+      - name: Test the RetroPie installer and verify the Pi 4 ZIP in Buster
+        if: matrix.family == 'retropie'
+        shell: bash
+        env:
+          DOCKER_BUILDKIT: '1'
+        run: |
+          set -euo pipefail
+          test "$EUID" -ne 0
+          python -B -m unittest discover -s tests -p 'test_retropie*.py'
+          bash packaging/retropie/build-and-test.sh "$RELEASE_VERSION" "dist/$STAGE"
       - name: Record artifact provenance
         shell: bash
         run: python -B packaging/release_assets.py manifest --version "$RELEASE_VERSION" --stage "$STAGE" --sha "$SOURCE_SHA" --directory "dist/$STAGE"

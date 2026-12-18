@@ -51,7 +51,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          pattern: '{windows-x64,macos-arm64,ubuntu-amd64,debian-arm64,el9-x86_64}'
+          pattern: '{windows-x64,macos-arm64,ubuntu-amd64,debian-arm64,el9-x86_64,retropie-rpi4-armhf}'
           path: dist/incoming
       - name: Verify all stage manifests without publishing
         env:
@@ -80,7 +80,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          pattern: '{windows-x64,macos-arm64,ubuntu-amd64,debian-arm64,el9-x86_64}'
+          pattern: '{windows-x64,macos-arm64,ubuntu-amd64,debian-arm64,el9-x86_64,retropie-rpi4-armhf}'
           path: dist/incoming
       - name: Verify, tag and publish complete installer set
         env:

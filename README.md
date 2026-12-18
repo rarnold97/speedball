@@ -19,6 +19,8 @@ Choose the artifact that matches your platform:
 | Debian-based Linux, amd64 or arm64 | `.deb` | Run `sudo apt install ./<package>.deb` (use arm64 for 64-bit Raspberry Pi OS). |
 | RHEL-based Linux, x86_64 | `.rpm` | Run `sudo dnf install ./<package>.rpm`. |
 
+**Upcoming: RetroPie 4.8 on Raspberry Pi 4** (32-bit Raspbian Buster). The planned `Speedball-<tag>-retropie-rpi4-armhf.zip` is for offline installation, not the 64-bit Debian package. Hardware validation is pending. See the [RetroPie installation guide](docs/retropie.md).
+
 ### Install a local build
 
 After [building from source](#build-from-source), stage an install without administrator privileges:

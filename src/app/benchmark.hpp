@@ -4,5 +4,5 @@
 #include <filesystem>
 
 namespace speedball {
-int run_benchmark(const std::filesystem::path& assets, AspectRatio aspect, bool timed);
+int run_benchmark(const std::filesystem::path& assets, AspectRatio aspect, bool timed, bool retropie = false);
 }

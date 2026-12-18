@@ -48,7 +48,7 @@ ArenaFrame scripted_frame(float time)
 }
 }
 
-int run_benchmark(const std::filesystem::path& assets, AspectRatio aspect, bool timed)
+int run_benchmark(const std::filesystem::path& assets, AspectRatio aspect, bool timed, bool retropie)
 {
     using Clock = std::chrono::steady_clock;
     Hazel::Layer benchmark_layer("Goal mouth");
@@ -142,7 +142,7 @@ int run_benchmark(const std::filesystem::path& assets, AspectRatio aspect, bool 
                       if (!toggle_borderless(window)) std::cerr << "Cannot change display mode: " << SDL_GetError() << '\n';
                   });
               }},
-       [&] { return window_size_for(game_layer.aspect_ratio()); });
+       [&] { return window_size_for(game_layer.aspect_ratio()); }, retropie);
     if (timed && !samples.empty()) {
         std::cout << (completed ? "complete " : "partial ");
         std::ranges::sort(samples);
