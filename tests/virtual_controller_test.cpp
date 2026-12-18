@@ -50,11 +50,17 @@ protected:
         SDL_QuitSubSystem(SDL_INIT_GAMECONTROLLER);
     }
 
+    RetroPieExit shortcut{true};
+    Uint64 now{};
+
     void pump()
     {
         SDL_JoystickUpdate();
         SDL_Event event;
-        while (SDL_PollEvent(&event)) input->dispatch(event, sink);
+        while (SDL_PollEvent(&event)) {
+            shortcut.observe(event, now);
+            input->dispatch(event, sink);
+        }
     }
 
     void button(int pad, SDL_GameControllerButton button, bool down)
@@ -84,6 +90,72 @@ protected:
         events.clear();
     }
 };
+
+TEST_F(VirtualController, RetroPieSelectAloneReachesGameplayOnPressAndRelease)
+{
+    events.clear();
+    for (bool pressed : {true, false}) {
+        button(2, SDL_CONTROLLER_BUTTON_BACK, pressed);
+        ASSERT_EQ(events.size(), 1u);
+        EXPECT_EQ(events.front().input, (InputId{InputKind::Controller, pads[2].id}));
+        EXPECT_EQ(events.front().pad_button, PadButton::Back);
+        EXPECT_EQ(events.front().pressed, pressed);
+        now = 1000;
+        EXPECT_FALSE(shortcut.exit_requested(now));
+        events.clear();
+    }
+}
+
+TEST_F(VirtualController, RetroPieHoldStartsAtSecondPressOnSamePad)
+{
+    events.clear();
+    button(0, SDL_CONTROLLER_BUTTON_START, true);
+    expect_edge(0, LocalButton::Start, true);
+    button(1, SDL_CONTROLLER_BUTTON_BACK, true);
+    EXPECT_FALSE(shortcut.exit_requested(1000));
+    now = 1200;
+    button(0, SDL_CONTROLLER_BUTTON_BACK, true);
+    EXPECT_FALSE(shortcut.exit_requested(2199));
+    EXPECT_TRUE(shortcut.exit_requested(2200));
+    button(0, SDL_CONTROLLER_BUTTON_START, false);
+    EXPECT_FALSE(shortcut.exit_requested(2201));
+}
+
+TEST_F(VirtualController, RetroPieHoldCancelsOnReleaseFocusLossAndRemoval)
+{
+    button(3, SDL_CONTROLLER_BUTTON_START, true);
+    button(3, SDL_CONTROLLER_BUTTON_BACK, true);
+    EXPECT_FALSE(shortcut.exit_requested(999));
+    EXPECT_TRUE(shortcut.exit_requested(1000));
+    now = 1000;
+    button(3, SDL_CONTROLLER_BUTTON_BACK, false);
+    EXPECT_FALSE(shortcut.exit_requested(now));
+    button(3, SDL_CONTROLLER_BUTTON_BACK, true);
+    SDL_Event lost{};
+    lost.type = SDL_WINDOWEVENT;
+    lost.window.event = SDL_WINDOWEVENT_FOCUS_LOST;
+    ASSERT_EQ(SDL_PushEvent(&lost), 1);
+    pump();
+    EXPECT_FALSE(shortcut.exit_requested(2000));
+    now = 2000;
+    for (auto b : {SDL_CONTROLLER_BUTTON_START, SDL_CONTROLLER_BUTTON_BACK}) {
+        button(3, b, false);
+        button(3, b, true);
+    }
+    EXPECT_TRUE(shortcut.exit_requested(3000));
+    ASSERT_EQ(SDL_JoystickDetachVirtual(pads.back().index), 0);
+    pads.back().index = -1;
+    pump();
+    EXPECT_FALSE(shortcut.exit_requested(3001));
+}
+
+TEST_F(VirtualController, DesktopIgnoresHold)
+{
+    shortcut = RetroPieExit{false};
+    button(0, SDL_CONTROLLER_BUTTON_START, true);
+    button(0, SDL_CONTROLLER_BUTTON_BACK, true);
+    EXPECT_FALSE(shortcut.exit_requested(1000));
+}
 
 TEST_F(VirtualController, IdenticalPadsReportDistinctIdsAndRawActivity)
 {

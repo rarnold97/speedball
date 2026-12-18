@@ -6,7 +6,15 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 find_package(SDL2 CONFIG REQUIRED)
 find_package(SDL2_mixer CONFIG REQUIRED)
-find_package(PNG CONFIG REQUIRED)
+if(SPEEDBALL_RETROPIE)
+    # The upstream static export only links SDL2 in its build tree.
+    target_link_libraries(SDL2_mixer::SDL2_mixer-static INTERFACE SDL2::SDL2)
+    add_library(SDL2_mixer::SDL2_mixer ALIAS SDL2_mixer::SDL2_mixer-static)
+    # FindPNG supplies transitive ZLIB::ZLIB and libm for the static archive.
+    find_package(PNG 1.6.50 EXACT MODULE REQUIRED)
+else()
+    find_package(PNG CONFIG REQUIRED)
+endif()
 include(cmake/HazelRuntime.cmake)
 add_library(speedball_platform src/platform/window.cpp src/platform/input.cpp src/view/png_image.cpp)
 target_include_directories(speedball_platform PUBLIC src)

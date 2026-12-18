@@ -56,6 +56,34 @@ Rect fullscreen_viewport(Size desktop, AspectRatio aspect, Size scene, int width
     return fit;
 }
 
+std::uint32_t launch_window_flags(bool retropie)
+{
+    return SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI | (retropie ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+}
+
+void RetroPieExit::observe(const SDL_Event& event, std::uint64_t now)
+{
+    if (!enabled_) return;
+    if (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_F10) keyboard_exit_ = true;
+    if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) pads_.clear();
+    if (event.type == SDL_CONTROLLERDEVICEREMOVED) pads_.erase(event.cdevice.which);
+    if (event.type != SDL_CONTROLLERBUTTONDOWN && event.type != SDL_CONTROLLERBUTTONUP) return;
+    const auto button = event.cbutton.button;
+    if (button != SDL_CONTROLLER_BUTTON_START && button != SDL_CONTROLLER_BUTTON_BACK) return;
+    auto& hold = pads_[event.cbutton.which];
+    bool& pressed = button == SDL_CONTROLLER_BUTTON_START ? hold.start : hold.back;
+    if (!pressed && event.type == SDL_CONTROLLERBUTTONDOWN) hold.since = now;
+    pressed = event.type == SDL_CONTROLLERBUTTONDOWN;
+}
+
+bool RetroPieExit::exit_requested(std::uint64_t now) const
+{
+    return keyboard_exit_ || std::ranges::any_of(pads_, [now](const auto& entry) {
+        const auto& hold = entry.second;
+        return hold.start && hold.back && now - hold.since >= 1000;
+    });
+}
+
 bool is_borderless(SDL_Window& window)
 {
     return (SDL_GetWindowFlags(&window) & SDL_WINDOW_FULLSCREEN_DESKTOP) == SDL_WINDOW_FULLSCREEN_DESKTOP;
@@ -74,21 +102,21 @@ void check_window_icon(const std::filesystem::path& icon_path)
 int run_game(Hazel::Layer& layer, Size window_size, const std::filesystem::path& icon_path,
              const std::function<bool(SDL_Renderer&, Size)>& draw,
              const std::function<void()>& release, const WindowInputSink& input,
-             const std::function<Size()>& preferred_size)
+             const std::function<Size()>& preferred_size, bool retropie)
 {
     SDL_SetMainReady();
 #ifdef __linux__
     SDL_setenv("SDL_VIDEO_X11_WMCLASS", "speedball", 0);
     SDL_setenv("SDL_VIDEO_WAYLAND_WMCLASS", "speedball", 0);
 #endif
-    if (SDL_Init(SDL_INIT_VIDEO | (input ? SDL_INIT_GAMECONTROLLER : 0)) < 0) {
+    if (SDL_Init(SDL_INIT_VIDEO | ((input || retropie) ? SDL_INIT_GAMECONTROLLER : 0)) < 0) {
         std::cerr << SDL_GetError() << '\n';
         return 1;
     }
     struct Session { ~Session() { SDL_Quit(); } } session;
     const std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)> window{
         SDL_CreateWindow("Speedball", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, window_size.width, window_size.height,
-                         SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI), SDL_DestroyWindow};
+                         launch_window_flags(retropie)), SDL_DestroyWindow};
     const std::unique_ptr<SDL_Renderer, decltype(&SDL_DestroyRenderer)> renderer{
         window ? SDL_CreateRenderer(window.get(), -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC) : nullptr,
         SDL_DestroyRenderer};
@@ -109,7 +137,8 @@ int run_game(Hazel::Layer& layer, Size window_size, const std::filesystem::path&
     }
 
     LocalInput devices;
-    const InputSink dispatch = input ? InputSink{[&](LocalInputEvent e) { input(e, *window); }} : InputSink{};
+    const InputSink dispatch = [&](LocalInputEvent e) { if (input) input(e, *window); };
+    RetroPieExit shortcut{retropie};
     layer.OnAttach();
     struct Cleanup {
         Hazel::Layer& layer;
@@ -127,6 +156,7 @@ int run_game(Hazel::Layer& layer, Size window_size, const std::filesystem::path&
                 running = false;
                 break;
             }
+            if (retropie) shortcut.observe(event, SDL_GetTicks64());
             devices.dispatch(event, dispatch);
             if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
                 FocusLost lost;
@@ -137,7 +167,7 @@ int run_game(Hazel::Layer& layer, Size window_size, const std::filesystem::path&
                 layer.OnEvent(resize);
             }
         }
-        if (!running) break;
+        if (!running || (retropie && shortcut.exit_requested(SDL_GetTicks64()))) break;
         if (preferred_size && !is_borderless(*window)) {
             const Size selected = preferred_size();
             if (selected != window_size) {

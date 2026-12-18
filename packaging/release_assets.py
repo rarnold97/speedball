@@ -14,6 +14,7 @@ STAGES = {
     'ubuntu-amd64': ('ubuntu24.04-amd64.deb',),
     'debian-arm64': ('debian12-arm64.deb',),
     'el9-x86_64': ('el9-x86_64.rpm',),
+    'retropie-rpi4-armhf': ('retropie-rpi4-armhf.zip',),
 }
 VERSION = re.compile(r'v((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))(?:-beta\.(0|[1-9][0-9]*))?', re.ASCII)
 

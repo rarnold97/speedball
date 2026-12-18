@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 
-from release_assets import asset_info, checksums, parse_version, validate_sha, verify
+from release_assets import asset_info, asset_names, checksums, parse_version, validate_sha, verify
 
 
 def validate_context(event: str, ref: str, default_branch: str, sha: str, version: str) -> None:
@@ -79,6 +79,7 @@ def publish(repo: str, sha: str, tag: str, directory: Path) -> None:
         raise ValueError('Multiple releases already use this version')
     ident = validate_existing(sha, matches[0] if matches else None, tag_target())
     if ident is None:
+        pi_zip, = asset_names(tag, 'retropie-rpi4-armhf')
         notes = (
             f'Built and installer-smoke-tested from `{sha}`. Verify downloads with `SHA256SUMS`.\n\n'
             '- Windows 10/11 x64: NSIS `.exe` (smoke-tested on hosted Windows, not a clean Windows 10/11 VM).\n'
@@ -86,7 +87,9 @@ def publish(repo: str, sha: str, tag: str, directory: Path) -> None:
             '  The macOS installers are not Developer ID signed or notarized.\n'
             '- Ubuntu 24.04 amd64 and Debian 12 arm64: `sudo apt install ./FILE.deb`.\n'
             '- Enterprise Linux 9 x86_64: `sudo dnf install ./FILE.rpm` (tested on Rocky Linux 9).\n'
-            '- Linux uses X11/XWayland and ALSA. Raspberry Pi hardware and physical controllers require separate testing.\n'
+            '- Linux desktop packages use X11/XWayland and ALSA. Physical controllers require separate testing.\n'
+            f'- Raspberry Pi 4 with RetroPie 4.8 (32-bit Raspbian Buster): extract `{pi_zip}` to a USB drive '
+            'and read `README.txt` before installing. Hardware validation pending.\n'
         )
         draft = gh_api(f'{api}/releases', fields={'tag_name': tag, 'target_commitish': sha,
                       'name': f'Speedball {tag}', 'body': notes, 'draft': True,

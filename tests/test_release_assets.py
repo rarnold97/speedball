@@ -1,8 +1,10 @@
+import hashlib
 from pathlib import Path
 import subprocess
 import tempfile
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "packaging"))
 import release_assets as assets
@@ -25,22 +27,88 @@ class ReleaseAssetsTest(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 assets.parse_version(invalid)
 
-    def test_verifier_blocks_incomplete_wrong_sha_and_corrupt_artifacts(self):
-        tag, sha = 'v1.2.3', 'a' * 40
+    def test_retropie_zip_names(self):
+        for tag in ('v1.2.3', 'v1.2.3-beta.4'):
+            with self.subTest(tag=tag):
+                name = f'Speedball-{tag}-retropie-rpi4-armhf.zip'
+                self.assertIn(name, assets.asset_names(tag))
+                self.assertEqual(assets.asset_names(tag, 'retropie-rpi4-armhf'), (name,))
+
+    def make_candidates(self, root, tag, sha):
         candidates = {
             'windows-x64': ('windows-x64.exe',), 'macos-arm64': ('macos-arm64.dmg', 'macos-arm64.pkg'),
             'ubuntu-amd64': ('ubuntu24.04-amd64.deb',), 'debian-arm64': ('debian12-arm64.deb',),
-            'el9-x86_64': ('el9-x86_64.rpm',),
+            'el9-x86_64': ('el9-x86_64.rpm',), 'retropie-rpi4-armhf': ('retropie-rpi4-armhf.zip',),
         }
+        for stage, suffixes in candidates.items():
+            folder = root / stage
+            folder.mkdir()
+            for suffix in suffixes:
+                (folder / f'Speedball-{tag}-{suffix}').write_bytes(suffix.encode())
+            assets.make_manifest(tag, sha, stage, folder)
+
+    def test_six_stages_produce_seven_checksums_including_retropie(self):
+        for tag in ('v1.2.3', 'v1.2.3-beta.4'):
+            with self.subTest(tag=tag), tempfile.TemporaryDirectory() as temp:
+                root, sha = Path(temp), 'a' * 40
+                self.make_candidates(root, tag, sha)
+                verified = assets.verify(tag, sha, root)
+                self.assertEqual(len({path.parent for path in verified}), 6)
+                self.assertEqual(len(verified), 7)
+                lines = assets.checksums(verified).splitlines()
+                self.assertEqual(len(lines), 7)
+                digest = hashlib.sha256(b'retropie-rpi4-armhf.zip').hexdigest()
+                self.assertIn(f'{digest}  Speedball-{tag}-retropie-rpi4-armhf.zip', lines)
+
+    def test_draft_notes_distinguish_retropie_from_desktop_linux(self):
+        for tag in ('v1.2.3', 'v1.2.3-beta.4'):
+            with self.subTest(tag=tag), tempfile.TemporaryDirectory() as temp:
+                root, sha = Path(temp) / 'incoming', 'a' * 40
+                root.mkdir()
+                self.make_candidates(root, tag, sha)
+                # No releases or tag yet. Stop at draft creation, before any uploads.
+                with mock.patch.object(publisher, 'gh_api', side_effect=[[], None, RuntimeError('stop at draft')]) as api:
+                    with self.assertRaisesRegex(RuntimeError, 'stop at draft'):
+                        publisher.publish('owner/repo', sha, tag, root)
+                notes = api.call_args.kwargs['fields']['body']
+                self.assertIn(f'Speedball-{tag}-retropie-rpi4-armhf.zip', notes)
+                pi = next(line for line in notes.splitlines() if 'RetroPie' in line)
+                for detail in ('Raspberry Pi 4', '32-bit', 'extract', 'read', 'README.txt', 'hardware validation pending'):
+                    self.assertIn(detail.lower(), pi.lower())
+                self.assertNotIn('X11', pi)
+                self.assertNotIn('Linux uses X11', notes)
+
+    def test_rejects_wrong_sha_altered_or_missing_retropie_zip_and_stage(self):
+        tag, sha = 'v1.2.3', 'a' * 40
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            for stage, suffixes in candidates.items():
-                folder = root / stage
-                folder.mkdir()
-                for suffix in suffixes:
-                    (folder / f'Speedball-{tag}-{suffix}').write_bytes(suffix.encode())
-                assets.make_manifest(tag, sha, stage, folder)
-            self.assertEqual(len(assets.verify(tag, sha, root)), 6)
+            self.make_candidates(root, tag, sha)
+            stage = 'retropie-rpi4-armhf'
+            pi = root / stage
+            archive = pi / 'Speedball-v1.2.3-retropie-rpi4-armhf.zip'
+            manifest = pi / 'manifest.json'
+            manifest.unlink()
+            assets.make_manifest(tag, 'b' * 40, stage, pi)
+            with self.assertRaises(ValueError):
+                assets.verify(tag, sha, root)
+            manifest.unlink()
+            assets.make_manifest(tag, sha, stage, pi)
+            archive.write_bytes(b'X' * archive.stat().st_size)
+            with self.assertRaises(ValueError):
+                assets.verify(tag, sha, root)
+            archive.unlink()
+            with self.assertRaises(ValueError):
+                assets.verify(tag, sha, root)
+            manifest.unlink()
+            pi.rmdir()
+            with self.assertRaises(ValueError):
+                assets.verify(tag, sha, root)
+
+    def test_verifier_blocks_incomplete_wrong_sha_and_corrupt_artifacts(self):
+        tag, sha = 'v1.2.3', 'a' * 40
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.make_candidates(root, tag, sha)
             with self.assertRaises(ValueError):
                 assets.verify(tag, 'b' * 40, root)
             file = root / 'windows-x64' / 'Speedball-v1.2.3-windows-x64.exe'
