@@ -10,6 +10,15 @@ function Assert-OrdinaryDirectory([string]$Path) {
     }
 }
 
+function Get-PackHash([string]$Path) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        $stream = [IO.File]::OpenRead($Path)
+        try { [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '') }
+        finally { $stream.Dispose() }
+    } finally { $sha.Dispose() }
+}
+
 function Assert-Pack([string]$Folder, [bool]$Installed) {
     Assert-OrdinaryDirectory $Folder
     $prefix = $Folder.Length + 1
@@ -25,7 +34,7 @@ function Assert-Pack([string]$Folder, [bool]$Installed) {
                 $dirs.Push($item.FullName)
             } elseif (-not ($Installed -and $name -ceq $Marker)) {
                 if (-not $Expected.ContainsKey($name) -or
-                    (Get-FileHash -LiteralPath $item.FullName).Hash -ne $Expected[$name]) {
+                    (Get-PackHash $item.FullName) -ne $Expected[$name]) {
                     throw "Missing, modified or unexpected pack file: $name"
                 }
                 $seen++

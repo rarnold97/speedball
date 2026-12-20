@@ -1,6 +1,7 @@
 """Exercise the actual ZIP and installer entry points in an isolated home."""
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -30,19 +31,26 @@ class StandaloneDlcTest(unittest.TestCase):
                 launcher = usb / 'Install A Nu Perspective.sh'
                 (usb / 'install-dlc.sh').rename(launcher)
 
-            def run(action, success=True):
+            def run(action, success=True, reason=None):
                 command = (f'cmd.exe /d /s /c ""{launcher}" {action}"' if os.name == 'nt'
                            else ['bash', str(launcher), action])
                 result = subprocess.run(command, cwd=root, env=env,
                                         capture_output=True, text=True, timeout=45)
                 self.assertEqual(result.returncode == 0, success, result.stdout + result.stderr)
 
+                if reason:
+                    self.assertIn(reason, result.stdout + result.stderr)
+
             payload = usb / 'character-pack-01' / 'manifest.json'
             original = payload.read_bytes()
             payload.write_bytes(original + b'corrupt')
-            run('install', False)
+            run('install', False, 'modified')
             self.assertFalse(installed.exists())
             payload.write_bytes(original)
+            shutil.copytree(payload.parent, installed)
+            run('uninstall', False, 'installer-owned')
+            self.assertEqual((installed / 'manifest.json').read_bytes(), original)
+            shutil.rmtree(installed)
             run('install')
             self.assertEqual((installed / 'manifest.json').read_bytes(), original)
             run('install', False)

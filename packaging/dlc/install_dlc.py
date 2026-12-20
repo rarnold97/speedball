@@ -1,5 +1,6 @@
 """Install the DLC for the current RetroPie user without touching the base game."""
 import argparse
+import fcntl
 import hashlib
 import json
 import os
@@ -48,29 +49,31 @@ def apply(action):
     manifest = (HERE / 'pack-files.json').read_bytes()
     expected = json.loads(manifest)
     if action == 'install':
-        if os.path.lexists(destination):
-            raise ValueError('A pack is already installed. Leave it in place or remove it first.')
-        source = HERE / PACK
-        verify(source, expected)
         parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(prefix='.speedball-dlc-', dir=str(parent)) as scratch:
-            stage = Path(scratch) / PACK
-            shutil.copytree(source, stage, symlinks=True)
-            verify(stage, expected)
-            (stage / MARKER).write_bytes(manifest)
-            # mkdir is an exclusive claim; rename only replaces our own empty directory.
-            destination.mkdir()
-            try:
+    descriptor = os.open(str(parent), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if action == 'install':
+            if os.path.lexists(destination):
+                raise ValueError('A pack is already installed. Leave it in place or remove it first.')
+            source = HERE / PACK
+            verify(source, expected)
+            with tempfile.TemporaryDirectory(prefix='.speedball-dlc-', dir=str(parent)) as scratch:
+                stage = Path(scratch) / PACK
+                shutil.copytree(source, stage, symlinks=True)
+                verify(stage, expected)
+                (stage / MARKER).write_bytes(manifest)
+                if os.path.lexists(destination):
+                    raise ValueError('A pack appeared during installation. Nothing was overwritten.')
                 stage.rename(destination)
-            except OSError:
-                destination.rmdir()
-                raise
-    else:
-        installed_marker = destination / MARKER
-        if destination.is_symlink() or installed_marker.is_symlink() or not installed_marker.is_file() or installed_marker.read_bytes() != manifest:
-            raise ValueError('No matching installer-owned pack. Nothing was removed.')
-        verify(destination, expected, marker=True)
-        shutil.rmtree(destination)
+        else:
+            installed_marker = destination / MARKER
+            if destination.is_symlink() or installed_marker.is_symlink() or not installed_marker.is_file() or installed_marker.read_bytes() != manifest:
+                raise ValueError('No matching installer-owned pack. Nothing was removed.')
+            verify(destination, expected, marker=True)
+            shutil.rmtree(destination)
+    finally:
+        os.close(descriptor)
 
 
 def main():
