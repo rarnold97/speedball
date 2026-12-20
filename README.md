@@ -4,13 +4,11 @@ A local shared-screen 2D arcade game in development. Choose 1v1 or 2v2 on the an
 
 ## Installation
 
-### Installer packages
+### Download the game from GitHub Releases
 
-On a fresh Windows clone, follow the [Windows x64 installer handoff](docs/windows-installer-handoff.md) to build the game, create the installer, and test installation, gameplay, and uninstall on a clean machine.
-
-Local macOS and Linux `beta.1` test snapshots, when present, are in `release/beta.1/` with installation notes and `SHA256SUMS`. That directory is Git-ignored, so a fresh clone does not include the installers. These snapshots are not a tagged release. A [Windows x64 packaging and smoke-test prototype](packaging/windows-prototype/README.md) is available for compatible build and test hosts but has not produced a verified Windows installer. See the [installer design](docs/superpowers/specs/2026-11-28-installers-design.md) for the planned tagged releases.
-
-Choose the artifact that matches your platform:
+1. Open [Speedball Releases](https://github.com/rarnold97/speedball/releases) and select the version you want. Beta builds are marked **Pre-release**.
+2. Expand **Assets** under that release. Download the installer for your operating system and processor from the table below. Skip GitHub’s **Source code (zip)** and **Source code (tar.gz)** links: those are not playable installers.
+3. Install and launch the game as shown below. No compiler or developer tools are needed. To verify your download, compare its SHA-256 hash with the entry for that exact filename in the same release’s `SHA256SUMS`.
 
 | Platform | Package | How to install |
 | --- | --- | --- |
@@ -18,8 +16,35 @@ Choose the artifact that matches your platform:
 | macOS 15+, Apple Silicon | `.dmg` or `.pkg` | Drag `Speedball.app` from the disk image into Applications, or open the `.pkg` in Installer. Launch from Applications or pin it to the Dock. |
 | Debian-based Linux, amd64 or arm64 | `.deb` | Run `sudo apt install ./<package>.deb` (use arm64 for 64-bit Raspberry Pi OS). |
 | RHEL-based Linux, x86_64 | `.rpm` | Run `sudo dnf install ./<package>.rpm`. |
+| Raspberry Pi 4, RetroPie 4.8, 32-bit Raspbian 10 (Buster) | `retropie-rpi4-armhf.zip` | Follow the USB installation steps below. |
 
-**Upcoming: RetroPie 4.8 on Raspberry Pi 4** (32-bit Raspbian Buster). The planned `Speedball-<tag>-retropie-rpi4-armhf.zip` is for offline installation, not the 64-bit Debian package. Hardware validation is pending. See the [RetroPie installation guide](docs/retropie.md).
+### Install on Raspberry Pi 4 (RetroPie 4.8)
+
+1. Download the [RetroPie ARMv7 ZIP](https://github.com/rarnold97/speedball/releases/download/v0.1.0-beta.3/Speedball-v0.1.0-beta.3-retropie-rpi4-armhf.zip), **not** the Debian ARM64 `.deb`. Extract the ZIP to a USB drive. Keep `install.sh` and `speedball.tar.gz` together; leave the `.tar.gz` intact.
+2. On the Pi, turn off **Parse Gamelists Only** under **Start → Other Settings** in EmulationStation. Open **RetroPie → File Manager**, copy both files into `~/RetroPie/retropiemenu/`, and rename the copied script to `Install Speedball.sh`.
+3. Restart EmulationStation. Choose **RetroPie → Install Speedball**, select **Install or reinstall**, and confirm. The installer registers **Ports** if it’s missing.
+4. Restart EmulationStation again, remove the USB drive, and launch **Ports → Speedball**. Hold **Start + Select** on one controller for one second, or press **F10**, to quit.
+
+If the installer doesn’t appear in the menu, press **F4**, navigate to the extracted folder on the USB drive, and run `bash install.sh` as your normal user. Don’t run it with `sudo`. After installation, run `emulationstation` to return to the menu.
+
+**Optional DLC:** Download and extract the [standalone A Nu Perspective ZIP](https://github.com/rarnold97/speedball/releases/download/v0.1.0-beta.3/Speedball-v0.1.0-beta.3-a-nu-perspective.zip). After installing and quitting the base game, run `bash install-dlc.sh` from the extracted DLC folder, or use the [RetroPie menu installation steps](https://github.com/rarnold97/speedball/blob/main/docs/retropie.md#optional-a-nu-perspective-dlc). Choose **Install** and relaunch Speedball. Look for **DLC INSTALLED** on the title screen, then browse right past the original four characters in the lobby. No source download or base-game reinstall is needed.
+
+For updates, removal, and troubleshooting, see the [full RetroPie guide](https://github.com/rarnold97/speedball/blob/main/docs/retropie.md). The installer passed Buster ARMv7 emulation tests; physical Pi validation is still pending.
+
+### Play the A Nu Perspective DLC
+
+The [v0.1.0-beta.3 release](https://github.com/rarnold97/speedball/releases/tag/v0.1.0-beta.3) offers **A Nu Perspective** as a separate ZIP with installers for Windows and RetroPie. On Windows, extract the ZIP, then double-click `install.bat`. On RetroPie, follow the [Raspberry Pi instructions above](#install-on-raspberry-pi-4-retropie-48). Verify the DLC ZIP against its own `.zip.sha256` file, not the base-game `SHA256SUMS`. `v0.1.0-beta.2` cannot load the pack.
+
+To play from a source checkout that contains the DLC now, follow [Build from source](#build-from-source), replacing `cmake --preset dev` with `cmake --preset dev -DSPEEDBALL_STAGE_NU_DLC=ON`. Build and launch normally. To check that the pack loaded, join the lobby and move **Right** past the last column to open character page two. You should see **Fred, Trent, Chester, and Maynard**.
+
+#### Upgrade or replace an installed DLC pack
+
+Keep the extracted installer for each drop. It uses that drop’s file list to remove the pack it installed; a newer installer won’t overwrite the old pack. **You don’t need to reinstall Speedball.**
+
+1. Download the replacement DLC ZIP and its matching `.zip.sha256` from the [release page](https://github.com/rarnold97/speedball/releases/tag/v0.1.0-beta.3). Verify the download, then extract it into a **new, empty folder**, even if the ZIP has the same name as before. On RetroPie, you can copy the unopened ZIP from USB and extract it on the Pi.
+2. Quit Speedball. From the **old** extracted folder, run `bash install-dlc.sh` on RetroPie or double-click `install.bat` on Windows. Choose **Remove**. If you installed through the RetroPie menu, use the old menu entry before replacing its files.
+3. From the **new** extracted folder, run the same launcher and choose **Install**. If you prefer the RetroPie menu, repeat the [menu setup](https://github.com/rarnold97/speedball/blob/main/docs/retropie.md#optional-a-nu-perspective-dlc) using the new drop’s files. Keep the new installer for the next upgrade.
+4. Relaunch Speedball and look for **DLC INSTALLED** on the title screen. The updated beta.3 drop includes **70 DLC tracks** in the match shuffle. Title and lobby music stay the same, and the first match can still play an original song.
 
 ### Install a local build
 
@@ -80,8 +105,6 @@ The [Windows installer smoke prototype](packaging/windows-prototype/README.md#te
 When release installers are available, test them on a clean target system. Install through the platform’s normal installer, launch from the app menu, verify sprites and audio, and check that uninstall removes the installed files on Windows and Linux. A build or a package inspection alone does not prove the game launches on the target OS.
 
 ## DLC 1: A Nu Perspective
-
-If your [GitHub Release](https://github.com/rarnold97/speedball/releases) offers a standalone A Nu Perspective ZIP, extract it fully. On Windows, double-click `install.bat`; for RetroPie, follow the [USB and menu instructions](docs/retropie.md#optional-a-nu-perspective-dlc). Run the installer again and choose **Remove** to uninstall. The DLC installer does not install Speedball itself.
 
 The base game works without the add-on. To install a local copy, copy `assets/dlc/character-pack-01` into a `dlc` folder under the game's per-user SDL preferences directory and restart. Use the directory that contains `controller-bindings.json` (if you have saved a binding). Typical locations are `~/Library/Application Support/Speedball/Speedball` on macOS, `%APPDATA%\Speedball\Speedball` on Windows, and `${XDG_DATA_HOME:-$HOME/.local/share}/Speedball/Speedball` on Linux. Keep `manifest.json` directly inside `character-pack-01`. Remove that pack folder and restart to return to the base roster and music. If an application already includes a bundled pack, remove that copy too or use a fresh base build.
 
