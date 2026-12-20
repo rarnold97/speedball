@@ -19,12 +19,15 @@ struct LobbySeat {
     arena::MapId vote{};
     bool vote_locked{};
 };
-struct LobbyState { bool title{true}; Mode mode{}; std::array<LobbySeat, lobby_seat_limit> seats{}; bool voting{}; std::optional<arena::MapId> winner; int roster_page{}; std::size_t bio_page{}; };
-struct LineupSeat { InputId input; int player{}; Side team{}; Character character{}; };
+enum class CpuStage { Format, Humans, Rivals, Maps };
+struct CpuSetup { CpuStage stage{CpuStage::Format}; Mode mode{Mode::OneVsOne}; std::array<Character, 2> rivals{Character::Layne, Character::Layne}; int pick{}; std::array<bool, 2> vacant{}; };
+struct LobbyState { bool title{true}; Mode mode{}; std::array<LobbySeat, lobby_seat_limit> seats{}; bool voting{}; std::optional<arena::MapId> winner; int roster_page{}; std::size_t bio_page{}; bool cpu_highlight{}; std::optional<CpuSetup> cpu_setup; };
+struct LineupSeat { InputId input; int player{}; Side team{}; Character character{}; bool cpu{}; };
 struct Lineup { Mode mode{}; std::array<LineupSeat, lobby_seat_limit> seats{}; arena::MapId map{}; };
 
 std::vector<arena::MapId> vote_leaders(const LobbyState& lobby);
 bool ready(const LobbyState& lobby);
 std::optional<Lineup> handle_menu(LobbyState& lobby, InputId input, MenuAction action, const DlcPack* pack = nullptr);
+std::optional<Lineup> handle_cpu_menu(LobbyState& lobby, InputId input, MenuAction action, const DlcPack* pack = nullptr);
 
 }

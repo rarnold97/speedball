@@ -59,9 +59,19 @@ void ControllerSettings::advance(float seconds)
         pad.activity_remaining = std::max(0.f, pad.activity_remaining - seconds);
 }
 
-void ControllerSettings::open()
+void ControllerSettings::open(int selectable_players)
 {
+    selectable_players_ = std::clamp(selectable_players, 1, 4);
+    if (slot_ >= selectable_players_) slot_ = 0;
     open_ = true;
+    capturing_ = false;
+    capture_device_.reset();
+    notice_ = {};
+}
+
+void ControllerSettings::close()
+{
+    open_ = false;
     capturing_ = false;
     capture_device_.reset();
     notice_ = {};
@@ -112,7 +122,7 @@ void ControllerSettings::on_input(const LocalInputEvent& event, const Controller
         open_ = false;
         break;
     case Left: case Right:
-        slot_ = (slot_ + (event.button == Left ? 3 : 1)) % 4;
+        slot_ = (slot_ + (event.button == Left ? selectable_players_ - 1 : 1)) % selectable_players_;
         notice_ = {};
         break;
     case Up: case Down:

@@ -29,12 +29,19 @@ std::optional<Lineup> handle_menu(LobbyState& lobby, InputId input, MenuAction a
 {
     if (input.kind == InputKind::Keyboard && (input.instance < 0 || input.instance > 1)) return {};
     if (lobby.title) {
-        if (action == MenuAction::Left || action == MenuAction::Right ||
-            action == MenuAction::Up || action == MenuAction::Down)
+        if (action == MenuAction::Up || action == MenuAction::Down) lobby.cpu_highlight = !lobby.cpu_highlight;
+        if (!lobby.cpu_highlight && (action == MenuAction::Left || action == MenuAction::Right))
             lobby.mode = lobby.mode == Mode::OneVsOne ? Mode::TwoVsTwo : Mode::OneVsOne;
-        if (action == MenuAction::Confirm || action == MenuAction::Start) lobby.title = false;
+        if (action == MenuAction::Confirm || (action == MenuAction::Start && !lobby.cpu_highlight)) {
+            lobby.title = false;
+            if (lobby.cpu_highlight) {
+                lobby.cpu_setup.emplace();
+                lobby.seats[0].input = input;
+            }
+        }
         return {};
     }
+    if (lobby.cpu_setup) return handle_cpu_menu(lobby, input, action, pack);
     auto seat = std::ranges::find(lobby.seats, std::optional{input}, &LobbySeat::input);
     if (seat == lobby.seats.end()) {
         const int joined = std::ranges::count_if(lobby.seats, [](const LobbySeat& s) { return s.input.has_value(); });

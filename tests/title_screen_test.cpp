@@ -1,4 +1,6 @@
 #include "view/title_screen.hpp"
+#include "view/pixel_text.hpp"
+#include "app/game_layer.hpp"
 
 #include <gtest/gtest.h>
 
@@ -166,6 +168,57 @@ TEST(TitleScreen, DrawsNativeArtAndBottomPromptInsideFourByThreeBars)
     EXPECT_EQ(highlighted_rows, 34); // 5 font pixels at 1.7x, rendered at 4x native output scale.
     const auto prompt = read({460,816,360,20});
     EXPECT_GT(std::ranges::count(prompt, std::uint8_t{255}), 360 * 20); // More than the opaque alpha channel.
+}
+
+TEST(TitleScreen, ShowsExplicitConfirmForLocalAndCpu)
+{
+    auto surface = std::unique_ptr<SDL_Surface, decltype(&SDL_FreeSurface)>(SDL_CreateRGBSurfaceWithFormat(0,320,180,32,SDL_PIXELFORMAT_RGBA32), SDL_FreeSurface);
+    auto expected = std::unique_ptr<SDL_Surface, decltype(&SDL_FreeSurface)>(SDL_CreateRGBSurfaceWithFormat(0,320,180,32,SDL_PIXELFORMAT_RGBA32), SDL_FreeSurface);
+    ASSERT_TRUE(surface); ASSERT_TRUE(expected);
+    auto renderer = std::unique_ptr<SDL_Renderer, decltype(&SDL_DestroyRenderer)>(SDL_CreateSoftwareRenderer(surface.get()), SDL_DestroyRenderer);
+    auto reference = std::unique_ptr<SDL_Renderer, decltype(&SDL_DestroyRenderer)>(SDL_CreateSoftwareRenderer(expected.get()), SDL_DestroyRenderer);
+    ASSERT_TRUE(renderer); ASSERT_TRUE(reference);
+    TitleScreen view(*renderer, SPEEDBALL_TEST_TITLE);
+    PixelFont font(*reference);
+    for (bool cpu : {false, true}) {
+        SCOPED_TRACE(cpu);
+        const std::string_view label = cpu ? "ENTER / A: PLAY VS CPU" : "ENTER / A: LOCAL  UP/DOWN: CPU";
+        const SDL_Color ink = cpu ? SDL_Color{212,144,255,255} : SDL_Color{255,255,255,255};
+        SDL_SetRenderDrawColor(reference.get(),0,0,0,255); SDL_RenderClear(reference.get());
+        font.draw(160 - (label.size()*pixel_text_advance - 1)/2, 174, label, ink);
+        view.draw({0,0,320,180}, 350, Mode::OneVsOne, false, cpu);
+        std::vector<std::uint8_t> mask(320*180*4), pixels(mask.size());
+        ASSERT_EQ(SDL_RenderReadPixels(reference.get(), nullptr, SDL_PIXELFORMAT_RGBA32, mask.data(), 320*4), 0);
+        ASSERT_EQ(SDL_RenderReadPixels(renderer.get(), nullptr, SDL_PIXELFORMAT_RGBA32, pixels.data(), 320*4), 0);
+        int glyphs = 0, matched = 0;
+        for (std::size_t i=0; i<mask.size(); i+=4) if (mask[i] == ink.r && mask[i+1] == ink.g && mask[i+2] == ink.b) {
+            ++glyphs;
+            if (std::equal(mask.begin()+i, mask.begin()+i+4, pixels.begin()+i)) ++matched;
+        }
+        ASSERT_GT(glyphs, 40);
+        EXPECT_EQ(matched, glyphs);
+    }
+}
+
+TEST(TitleScreen, SdlEnterConfirmsTheHighlightedChoice)
+{
+    for (bool cpu : {false, true}) {
+        GameLayer game;
+        LocalInput input;
+        const auto send = [&](SDL_Keycode key) {
+            SDL_Event event{};
+            event.type = SDL_KEYDOWN;
+            event.key.keysym.sym = key;
+            input.dispatch(event, [&](LocalInputEvent e) { game.on_input(e); });
+        };
+        if (cpu) send(SDLK_DOWN);
+        ASSERT_EQ(game.setup_frame()->cpu_highlight, cpu);
+        send(SDLK_RETURN);
+        ASSERT_TRUE(game.setup_frame());
+        EXPECT_FALSE(game.setup_frame()->title);
+        EXPECT_EQ(game.setup_frame()->cpu_setup.has_value(), cpu);
+        if (cpu) EXPECT_EQ(game.setup_frame()->cpu_setup->stage, CpuStage::Format);
+    }
 }
 
 }

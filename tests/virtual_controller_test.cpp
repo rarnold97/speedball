@@ -4,6 +4,7 @@
 #include <SDL.h>
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <optional>
 #include <vector>
@@ -84,6 +85,23 @@ protected:
         events.clear();
     }
 };
+
+
+TEST_F(VirtualController, SouthConfirmsTheHighlightedTitleChoice)
+{
+    for (bool cpu : {false, true}) {
+        GameLayer game;
+        for (auto e : events) game.on_input(e);
+        sink = [&](LocalInputEvent e) { game.on_input(e); };
+        if (cpu) tap(0, SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+        ASSERT_EQ(game.setup_frame()->cpu_highlight, cpu);
+        tap(0, SDL_CONTROLLER_BUTTON_A);
+        ASSERT_TRUE(game.setup_frame());
+        EXPECT_FALSE(game.setup_frame()->title);
+        EXPECT_EQ(game.setup_frame()->cpu_setup.has_value(), cpu);
+        if (cpu) EXPECT_EQ(game.setup_frame()->cpu_setup->stage, CpuStage::Format);
+    }
+}
 
 TEST_F(VirtualController, IdenticalPadsReportDistinctIdsAndRawActivity)
 {
@@ -329,6 +347,150 @@ TEST_F(VirtualController, FourPadsStartTwoVsTwo)
         button(pad, SDL_CONTROLLER_BUTTON_DPAD_RIGHT, false);
         game.OnUpdate(Hazel::Timestep(.06f)); // Let this player brake before testing the next pad.
     }
+}
+}
+}
+
+namespace speedball {
+namespace {
+TEST_F(VirtualController, CpuClaimConsumesSouthUntilPhysicalRelease)
+{
+    GameLayer game;
+    for (auto e : events) game.on_input(e);
+    sink = [&](LocalInputEvent e) { game.on_input(e); };
+    tap(3, SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+    for (int i = 0; i < 5; ++i) tap(3, SDL_CONTROLLER_BUTTON_A);
+    ASSERT_FALSE(game.setup_frame());
+    game.OnUpdate(0.f); game.OnUpdate(3.f);
+    ASSERT_EQ(SDL_JoystickDetachVirtual(pads[3].index), 0);
+    pads[3].index = -1;
+    pump();
+    ASSERT_TRUE(game.frame().banner.starts_with("P1 DISCONNECTED"));
+    button(0, SDL_CONTROLLER_BUTTON_A, true);
+    ASSERT_TRUE(game.frame().banner.starts_with("PAUSED"));
+    tap(0, SDL_CONTROLLER_BUTTON_START);
+    game.OnUpdate(.1f);
+    EXPECT_EQ(std::ranges::count(game.frame().jump_circles, false, &JumpCircle::right_team), 0);
+    button(0, SDL_CONTROLLER_BUTTON_A, false);
+    game.OnUpdate(.1f);
+    EXPECT_EQ(std::ranges::count(game.frame().jump_circles, false, &JumpCircle::right_team), 0);
+    tap(0, SDL_CONTROLLER_BUTTON_A);
+    game.OnUpdate(.1f);
+    EXPECT_EQ(std::ranges::count(game.frame().jump_circles, false, &JumpCircle::right_team), 1);
+}
+}
+}
+
+namespace speedball {
+namespace {
+TEST_F(VirtualController, CpuReclaimConsumesRemappedSouthPowerThroughRelease)
+{
+    GameLayer game;
+    for (auto e : events) game.on_input(e);
+    sink = [&](LocalInputEvent e) { game.on_input(e); };
+    tap(3, SDL_CONTROLLER_BUTTON_Y);
+    tap(3, SDL_CONTROLLER_BUTTON_A); // Edit P1 jump.
+    tap(3, SDL_CONTROLLER_BUTTON_A); // Identify controller.
+    tap(3, SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+    tap(3, SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+    tap(3, SDL_CONTROLLER_BUTTON_A); // Edit P1 power.
+    tap(3, SDL_CONTROLLER_BUTTON_A); // Identify controller.
+    tap(3, SDL_CONTROLLER_BUTTON_A); // Assign South to power.
+    ASSERT_EQ(game.controller_settings_frame()->binding_labels[0], "LEFT BUMPER");
+    ASSERT_EQ(game.controller_settings_frame()->binding_labels[1], "BOTTOM FACE");
+    tap(3, SDL_CONTROLLER_BUTTON_B);
+    tap(3, SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+    for (int i = 0; i < 4; ++i) tap(3, SDL_CONTROLLER_BUTTON_A);
+    tap(3, SDL_CONTROLLER_BUTTON_DPAD_RIGHT); // Open arena.
+    tap(3, SDL_CONTROLLER_BUTTON_A);
+    ASSERT_FALSE(game.setup_frame());
+    game.OnUpdate(0.f); game.OnUpdate(3.f);
+    const auto ticks = [&](int n) { for (int i = 0; i < n; ++i) game.OnUpdate(1.f / 60.f); };
+    for (int goal = 1; goal <= 2; ++goal) {
+        button(3, SDL_CONTROLLER_BUTTON_DPAD_RIGHT, true);
+        ticks(80);
+        tap(3, SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+        ticks(60);
+        button(3, SDL_CONTROLLER_BUTTON_DPAD_RIGHT, false);
+        for (int i = 0; i < 1000 && game.frame().meters[1] == 4 - goal; ++i) ticks(1);
+        ASSERT_EQ(game.frame().meters[1], 3 - goal) << "goal " << goal << " other meter " << game.frame().meters[0] << " ball " << game.frame().ball_x << "," << game.frame().ball_y << " p1 " << game.frame().seats[0].x << "," << game.frame().seats[0].y;
+        for (int i = 0; i < 1200 && !game.frame().kickoff_countdown; ++i) ticks(1);
+        ASSERT_TRUE(game.frame().kickoff_countdown);
+        game.OnUpdate(3.f);
+    }
+    ASSERT_TRUE(game.frame().heat_ready[0]);
+    tap(3, SDL_CONTROLLER_BUTTON_START);
+    tap(3, SDL_CONTROLLER_BUTTON_Y);
+    ASSERT_TRUE(game.controller_settings_frame());
+    tap(3, SDL_CONTROLLER_BUTTON_A);
+    ASSERT_TRUE(game.controller_settings_frame()->capturing);
+    ASSERT_EQ(SDL_JoystickDetachVirtual(pads[3].index), 0);
+    pads[3].index = -1;
+    pump();
+    EXPECT_FALSE(game.controller_settings_frame());
+    ASSERT_TRUE(game.frame().banner.starts_with("P1 DISCONNECTED"));
+    button(0, SDL_CONTROLLER_BUTTON_A, true);
+    ASSERT_TRUE(game.frame().banner.starts_with("PAUSED"));
+    EXPECT_TRUE(game.frame().heat_ready[0]);
+    tap(0, SDL_CONTROLLER_BUTTON_START);
+    game.OnUpdate(.05f);
+    EXPECT_FALSE(game.frame().power_aim); // South remains physically held.
+    EXPECT_TRUE(game.frame().heat_ready[0]);
+    button(0, SDL_CONTROLLER_BUTTON_A, false);
+    game.OnUpdate(.05f);
+    EXPECT_EQ(std::ranges::count(game.frame().jump_circles, false, &JumpCircle::right_team), 0);
+    EXPECT_FALSE(game.frame().power_aim);
+    EXPECT_TRUE(game.frame().heat_ready[0]);
+    tap(0, SDL_CONTROLLER_BUTTON_A);
+    game.OnUpdate(.05f);
+    EXPECT_FALSE(game.frame().heat_ready[0]);
+    EXPECT_EQ(std::ranges::count(game.frame().jump_circles, false, &JumpCircle::right_team), 0);
+    tap(0, SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+    game.OnUpdate(.05f);
+    EXPECT_EQ(std::ranges::count(game.frame().jump_circles, false, &JumpCircle::right_team), 1);
+}
+}
+}
+
+namespace speedball {
+namespace {
+TEST_F(VirtualController, RemappedSouthProducesPhysicalPowerEdges)
+{
+    ControllerSettings settings({});
+    ControllerSlots slots{};
+    for (const auto& event : events) settings.observe(event);
+    settings.open();
+    sink = [&](LocalInputEvent event) {
+        const bool fresh = settings.observe(event);
+        settings.on_input(event, slots, false, fresh);
+    };
+    tap(0, SDL_CONTROLLER_BUTTON_A);
+    tap(0, SDL_CONTROLLER_BUTTON_A);
+    tap(0, SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+    tap(0, SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+    tap(0, SDL_CONTROLLER_BUTTON_A);
+    tap(0, SDL_CONTROLLER_BUTTON_A);
+    tap(0, SDL_CONTROLLER_BUTTON_A);
+    EXPECT_EQ(settings.frame(slots, false).binding_labels[1], "BOTTOM FACE");
+    settings.close();
+    std::vector<ControllerActionEdge> edges;
+    sink = [&](LocalInputEvent event) {
+        const bool fresh = settings.observe(event);
+        if (const auto edge = settings.gameplay_edge(1, event, fresh)) edges.push_back(*edge);
+    };
+    button(0, SDL_CONTROLLER_BUTTON_A, true);
+    button(0, SDL_CONTROLLER_BUTTON_A, false);
+    ASSERT_EQ(edges.size(), 2u);
+    EXPECT_EQ(edges[0].action, ControllerAction::Power);
+    EXPECT_TRUE(edges[0].pressed);
+    EXPECT_EQ(edges[1].action, ControllerAction::Power);
+    EXPECT_FALSE(edges[1].pressed);
+    edges.clear();
+    button(0, SDL_CONTROLLER_BUTTON_A, true);
+    settings.clear_gameplay_edges();
+    edges.clear();
+    button(0, SDL_CONTROLLER_BUTTON_A, false);
+    EXPECT_TRUE(edges.empty());
 }
 }
 }

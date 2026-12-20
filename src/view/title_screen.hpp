@@ -18,7 +18,7 @@ class TitleScreen {
 public:
     TitleScreen(SDL_Renderer& renderer, const std::filesystem::path& root, const DlcPack* pack = nullptr);
     ~TitleScreen();
-    void draw(Rect viewport, double elapsed_ms, Mode mode, bool borderless);
+    void draw(Rect viewport, double elapsed_ms, Mode mode, bool borderless, bool cpu_highlight = false);
 
 private:
     struct Impl;

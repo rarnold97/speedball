@@ -33,12 +33,17 @@ void GameLayer::clear_inputs()
 void GameLayer::start_match()
 {
     match_ = make_match(lineup_->mode, lineup_->map);
+    rivals_.reset();
+    cpu_seats_ = {};
+    for (int i = 0; i < match_.seat_count; ++i) cpu_seats_[i] = lineup_->seats[i].cpu;
+    if (std::ranges::any_of(cpu_seats_, [](bool cpu) { return cpu; })) rivals_.emplace(*lineup_);
     vacant_ = {};
     clock_ = {};
     quote_.reset();
     clear_inputs();
     animation_time_ = 0;
     kickoff_remaining_ = 3;
+    skip_solo_start_delta_ = false;
     for (int i = 0; i < match_.seat_count; ++i) {
         roster_[i] = lineup_->seats[i].character;
         match_.teams[i] = lineup_->seats[i].team;
@@ -50,11 +55,15 @@ void GameLayer::return_to_title()
 {
     clear_inputs();
     lineup_.reset();
+    rivals_.reset();
+    cpu_seats_ = {};
     pending_.reset();
     lobby_ = {};
     title_elapsed_ms_ = 0;
     quips_ = {};
     confirming_exit_ = false;
+    claim_held_ = {};
+    controller_settings_.close();
 }
 
 void GameLayer::OnEvent(Hazel::Event& event)
@@ -76,10 +85,14 @@ ControllerSlots GameLayer::controller_slots() const
     if (lineup_) {
         for (int i = 0; i < match_.seat_count; ++i) {
             const auto& seat = lineup_->seats[i];
+            if (seat.cpu) continue;
             slots[seat.player-1] = {seat.input, vacant_[i]};
         }
     } else {
-        for (std::size_t i = 0; i < slots.size(); ++i) slots[i].input = lobby_.seats[i].input;
+        for (std::size_t i = 0; i < slots.size(); ++i) {
+            slots[i].input = lobby_.seats[i].input;
+            if (lobby_.cpu_setup && i < 2) slots[i].vacant = lobby_.cpu_setup->vacant[i];
+        }
     }
     return slots;
 }
@@ -90,10 +103,85 @@ std::optional<ControllerSettingsFrame> GameLayer::controller_settings_frame() co
     return controller_settings_.frame(controller_slots(), lineup_.has_value());
 }
 
+bool GameLayer::consume_cpu_input(const LocalInputEvent& event, bool fresh_press)
+{
+    using Button = LocalButton;
+    for (auto& held : claim_held_) {
+        if (held && held->input == event.input &&
+            ((held->pad_button && held->pad_button == event.pad_button) ||
+             (!held->pad_button && held->button == event.button))) {
+            if (!event.pressed) held.reset();
+            return true;
+        }
+    }
+    if (!lobby_.cpu_setup) return false;
+    auto& setup = *lobby_.cpu_setup;
+    const int humans = setup.mode == Mode::OneVsOne ? 1 : 2;
+    if (event.button == Button::ControllerConnected) return true;
+    int owner = -1;
+    for (int i = 0; i < humans; ++i)
+        if (!setup.vacant[i] && lobby_.seats[i].input == event.input) owner = i;
+    if (event.button == Button::Disconnected) {
+        for (auto& held : claim_held_)
+            if (held && held->input == event.input) held.reset();
+        if (owner >= 0) {
+            lobby_.seats[owner].input.reset();
+            setup.vacant[owner] = true;
+            if (lineup_) {
+                for (int i = 0; i < match_.seat_count; ++i)
+                    if (!lineup_->seats[i].cpu && lineup_->seats[i].player == owner + 1) vacant_[i] = true;
+                if (match_.phase != Phase::GameOver) clock_.pause(match_, true);
+            } else if (pending_ || lobby_.winner) {
+                pending_.reset();
+                lobby_.winner.reset();
+                for (auto& seat : lobby_.seats) seat.vote_locked = false;
+            }
+            confirming_exit_ = false;
+            controller_settings_.close();
+            clear_inputs();
+        }
+        return true;
+    }
+    int missing = -1;
+    for (int i = 0; i < humans; ++i)
+        if (setup.vacant[i]) { missing = i; break; }
+    const bool valid_id = event.input.instance >= 0 &&
+        (event.input.kind == InputKind::Keyboard ? event.input.instance <= 1
+                                                 : controller_settings_.connected(event.input.instance));
+    if (missing >= 0) {
+        if (owner < 0 && valid_id && event.pressed && event.button == Button::Confirm &&
+            (!event.pad_button || fresh_press)) {
+            lobby_.seats[missing].input = event.input;
+            setup.vacant[missing] = false;
+            if (lineup_) {
+                for (int i = 0; i < match_.seat_count; ++i) {
+                    if (!lineup_->seats[i].cpu && lineup_->seats[i].player == missing + 1) {
+                        lineup_->seats[i].input = event.input;
+                        vacant_[i] = false;
+                    }
+                }
+            }
+            claim_held_[missing] = event;
+        }
+        return true;
+    }
+    if (event.input.kind == InputKind::Keyboard && event.input.instance == -1 &&
+        (event.button == Button::Pause || event.button == Button::ControllerSettings)) {
+        return std::none_of(lobby_.seats.begin(), lobby_.seats.begin() + humans,
+            [](const LobbySeat& seat) { return seat.input && seat.input->kind == InputKind::Keyboard; });
+    }
+    if (owner >= 0) return false;
+    if (!lineup_ && setup.stage == CpuStage::Humans && humans == 2 &&
+        !lobby_.seats[1].input && valid_id && event.button == Button::Confirm &&
+        (!event.pad_button || fresh_press)) return false;
+    return true;
+}
+
 void GameLayer::on_input(LocalInputEvent event, const std::function<void()>& toggle_display)
 {
     using Button = LocalButton;
     const bool fresh_press = controller_settings_.observe(event);
+    if (consume_cpu_input(event, fresh_press)) return;
     if (controller_settings_.is_open() && event.button != Button::Disconnected) {
         controller_settings_.on_input(event, controller_slots(), lineup_.has_value(), fresh_press);
         if (!controller_settings_.is_open()) clear_inputs();
@@ -102,7 +190,9 @@ void GameLayer::on_input(LocalInputEvent event, const std::function<void()>& tog
     if (!confirming_exit_ && event.button == Button::ControllerSettings && event.pressed && (!event.pad_button || fresh_press) &&
         ((!lineup_ && lobby_.title) || (lineup_ && match_.paused && match_.phase != Phase::GameOver))) {
         clear_inputs();
-        controller_settings_.open();
+        const int human_slots = lineup_ && lobby_.cpu_setup
+            ? (lobby_.cpu_setup->mode == Mode::OneVsOne ? 1 : 2) : 4;
+        controller_settings_.open(human_slots);
         return;
     }
     if (!lineup_) {
@@ -127,8 +217,16 @@ void GameLayer::on_input(LocalInputEvent event, const std::function<void()>& tog
         const bool was_title = lobby_.title;
         if (action) {
             if (auto selected = handle_menu(lobby_, event.input, *action, pack_)) {
-                pending_ = selected;
-                reveal_remaining_ = 1.f;
+                if (lobby_.cpu_setup && selected->mode == Mode::OneVsOne) {
+                    lineup_ = selected;
+                    pending_.reset();
+                    start_match();
+                    skip_solo_start_delta_ = true;
+                    if (audio_) audio_(music_for(false, &match_), {});
+                } else {
+                    pending_ = selected;
+                    reveal_remaining_ = 1.f;
+                }
             }
             if (!lobby_.winner) pending_.reset();
         }
@@ -138,6 +236,7 @@ void GameLayer::on_input(LocalInputEvent event, const std::function<void()>& tog
     const auto& seats = lineup_->seats;
     int seat = -1, vacancy = -1;
     for (int i = 0; i < match_.seat_count; ++i) {
+        if (seats[i].cpu) continue;
         if (vacant_[i]) {
             if (vacancy < 0 || seats[i].player < seats[vacancy].player) vacancy = i;
         } else if (seats[i].input == event.input) {
@@ -159,6 +258,18 @@ void GameLayer::on_input(LocalInputEvent event, const std::function<void()>& tog
     }
     if (seat >= 0 && event.pressed && match_.phase == Phase::GameOver) {
         if (event.button == Button::Confirm && vacancy < 0) start_match();
+        if (event.button == Button::Back && lobby_.cpu_setup) {
+            lineup_.reset();
+            rivals_.reset();
+            cpu_seats_ = {};
+            quips_ = {};
+            lobby_.cpu_setup->stage = CpuStage::Maps;
+            lobby_.voting = lobby_.cpu_setup->mode == Mode::TwoVsTwo;
+            lobby_.winner.reset();
+            for (auto& slot : lobby_.seats) slot.vote_locked = false;
+            clear_inputs();
+            return;
+        }
         if (event.button == Button::Back) {
             for (int i = 0; i < match_.seat_count; ++i) {
                 auto& slot = lobby_.seats[seats[i].player - 1];
@@ -166,6 +277,8 @@ void GameLayer::on_input(LocalInputEvent event, const std::function<void()>& tog
                 else slot.locked = false;
             }
             lineup_.reset();
+            rivals_.reset();
+            cpu_seats_ = {};
             quips_ = {};
             lobby_.voting = false;
             lobby_.winner.reset();
@@ -265,6 +378,10 @@ void GameLayer::OnUpdate(Hazel::Timestep elapsed)
         if (audio_) audio_(music_for(lobby_.title, nullptr), {});
         return;
     }
+    if (std::exchange(skip_solo_start_delta_, false)) {
+        if (audio_) audio_(music_for(false, &match_), {});
+        return;
+    }
     if (kickoff_remaining_ > 0) {
         if (!match_.paused) kickoff_remaining_ = std::max(0.0, kickoff_remaining_ - elapsed.GetSeconds());
         if (audio_) audio_(music_for(false, &match_), {});
@@ -285,13 +402,17 @@ void GameLayer::OnUpdate(Hazel::Timestep elapsed)
         }
     }
     std::vector<Sound> sounds;
-    for (const auto& event : clock_.advance(match_, elapsed.GetSeconds(), actions)) {
+    TickSource source{cpu_seats_,
+        [this](const Match& match) { return rivals_->decide(visible_pitch(match)); },
+        [this](const Match& match, const TickEvents& events) { rivals_->observe(visible_pitch(match), events); }};
+    for (const auto& event : clock_.advance(match_, elapsed.GetSeconds(), actions, rivals_ ? &source : nullptr)) {
         if (audio_) {
             if (const auto cue = sound_for(event.kind); cue &&
                 (*cue != Sound::Death || std::ranges::find(sounds, Sound::Death) == sounds.end()))
                 sounds.push_back(*cue);
         }
         if (event.kind == EventKind::Kickoff) {
+            if (rivals_) rivals_->kickoff();
             quote_.reset();
             clear_inputs();
             kickoff_remaining_ = 3;
