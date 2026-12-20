@@ -15,6 +15,8 @@ namespace speedball {
 
 using AudioSink = std::function<void(Music, std::span<const Sound>)>;
 
+bool record_winner(ProfileBook& book, const Lineup& lineup, const Match& match, std::optional<Side> solo_ai_side);
+
 class GameLayer final : public Hazel::Layer {
 public:
     explicit GameLayer(AudioSink audio = {}, AspectRatio aspect = AspectRatio::FourByThree,
@@ -30,6 +32,7 @@ public:
     double title_elapsed_ms() const { return title_elapsed_ms_; }
 
 private:
+    bool handle_profiles(const LocalInputEvent& event);
     void start_match();
     void return_to_title();
     void clear_inputs();
@@ -41,6 +44,10 @@ private:
     ControllerSettings controller_settings_;
     const DlcPack* pack_;
     LobbyState lobby_;
+    ProfileBook profiles_;
+    std::string profile_notice_;
+    std::optional<ProfilePanel> profile_panel_;
+    std::optional<InputId> profile_owner_;
     bool confirming_exit_{};
     double title_elapsed_ms_{};
     std::optional<Lineup> lineup_, pending_;

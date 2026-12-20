@@ -3,8 +3,128 @@
 #include "app/dlc_pack.hpp"
 
 #include <algorithm>
+#include <cstdio>
 
 namespace speedball {
+
+namespace {
+std::string profile_totals(const Profile& profile)
+{
+    return " W:" + std::to_string(profile.wins) + " L:" + std::to_string(profile.losses);
+}
+
+std::string profile_suffix(const Profile& profile)
+{
+    return " ID:" + std::to_string(profile.id) + profile_totals(profile);
+}
+}
+
+ProfileNameWindow profile_name_window(std::string_view name, std::size_t offset, std::size_t width)
+{
+    constexpr std::string_view glyphs = " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789[]?!'&,.:;/-<>%";
+    ProfileNameWindow result;
+    std::size_t scalar = 0;
+    for (std::size_t i = 0; i < name.size(); ++scalar) {
+        const auto first = static_cast<unsigned char>(name[i]);
+        std::uint32_t value = first;
+        std::size_t length = 1;
+        if (first >= 0xc2 && first <= 0xf4) {
+            const std::size_t n = first < 0xe0 ? 2 : first < 0xf0 ? 3 : 4;
+            if (i + n <= name.size()) {
+                std::uint32_t candidate = first & (0x7f >> n);
+                bool valid = true;
+                for (std::size_t j = 1; j < n; ++j) {
+                    const auto byte = static_cast<unsigned char>(name[i + j]);
+                    if ((byte & 0xc0) != 0x80) { valid = false; break; }
+                    candidate = (candidate << 6) | (byte & 0x3f);
+                }
+                const std::uint32_t minimum = n == 2 ? 0x80 : n == 3 ? 0x800 : 0x10000;
+                if (valid && candidate >= minimum && candidate <= 0x10ffff && !(candidate >= 0xd800 && candidate <= 0xdfff)) {
+                    value = candidate;
+                    length = n;
+                }
+            }
+        }
+        i += length;
+        if (scalar < offset) continue;
+        std::string piece;
+        if (value < 0x80 && glyphs.find(static_cast<char>(value)) != std::string_view::npos)
+            piece = static_cast<char>(value);
+        else {
+            char token[16];
+            std::snprintf(token, sizeof token, "<U-%04X>", static_cast<unsigned>(value));
+            piece = token;
+        }
+        if (piece.size() > width - result.text.size()) { result.more = true; break; }
+        result.text += piece;
+    }
+    return result;
+}
+
+std::size_t profile_name_width(const Profile& profile)
+{
+    const auto width = 75 - profile_suffix(profile).size();
+    return width < 10 ? 75 - profile_totals(profile).size() : width;
+}
+
+std::vector<ProfileLine> profile_lines(const ProfilePanel& panel)
+{
+    std::vector<ProfileLine> lines;
+    float y = 6;
+    const auto add = [&](std::string text) {
+        if (text.size() > 77) text.resize(77);
+        lines.push_back({6, y, 1, std::move(text)});
+        y += 7;
+    };
+    add(panel.page == ProfilePage::Leaderboard ? "LEADERBOARD" : "PLAYER " + std::to_string(panel.player) + " PROFILE");
+    if (panel.page == ProfilePage::Create) {
+        constexpr std::size_t draft_width = 71;
+        add("NAME: " + panel.draft.substr(panel.draft.size() > draft_width ? panel.draft.size() - draft_width : 0));
+        add(std::string("CHARACTER: ") + (panel.glyph == ' ' ? "SPACE" : std::string(1, panel.glyph)));
+        add("LEFT/RIGHT: LETTER   CONFIRM: ADD   UP: DELETE");
+        add("START: SAVE   BACK: CANCEL");
+    } else if (panel.page == ProfilePage::Picker) {
+        const auto count = panel.rows.size() + 2;
+        const auto start = panel.cursor > 12 ? panel.cursor - 12 : 0;
+        for (auto i = start; i < std::min(count, start + 13); ++i) {
+            std::string label = i == 0 ? "GUEST" : i == 1 ? "CREATE PROFILE" : profile_name_window(panel.rows[i-2].name, i == panel.cursor ? panel.name_offset : 0, 50).text + " ID:" + std::to_string(panel.rows[i-2].id);
+            add(std::string(i == panel.cursor ? "> " : "  ") + label);
+        }
+        add("CHOICE " + std::to_string(panel.cursor + 1) + "/" + std::to_string(count));
+        add("UP/DOWN: SELECT   LEFT/RIGHT: NAME");
+        add("CONFIRM: CHOOSE   BACK: CANCEL");
+    } else if (panel.rows.empty()) {
+        add("NO PROFILES YET");
+        add("BACK: RETURN");
+    }
+    else {
+        const auto start = panel.cursor / 2 * 2;
+        for (auto i = start; i < std::min(panel.rows.size(), start + 2); ++i) {
+            const auto& row = panel.rows[i];
+            const auto offset = i == panel.cursor ? panel.name_offset : 0;
+            const auto suffix = profile_suffix(row);
+            const auto width = profile_name_width(row);
+            const auto name = profile_name_window(row.name, offset, width).text;
+            if (75 - suffix.size() < 10) {
+                add(std::string(i == panel.cursor ? "> " : "  ") + name + profile_totals(row));
+                add("  ID:" + std::to_string(row.id));
+            } else add(std::string(i == panel.cursor ? "> " : "  ") + name + suffix);
+            constexpr std::array<std::size_t, 8> order{0, 2, 1, 3, 4, 5, 6, 7};
+            for (int group = 0; group < 4; ++group) {
+                std::string text = "  ";
+                for (int j = 0; j < 2; ++j) {
+                    const auto k = order[group * 2 + j];
+                    text += std::string(character_names[k]) + ":" + std::to_string(row.by_character[k]) + " ";
+                }
+                add(text);
+            }
+        }
+        add("PAGE " + std::to_string(start / 2 + 1) + "/" + std::to_string((panel.rows.size() + 1) / 2));
+        add("UP/DOWN: ROW   LEFT/RIGHT: NAME   BACK: RETURN");
+    }
+    if (!panel.message.empty()) add(panel.message);
+    return lines;
+}
 
 SetupFrame make_setup_frame(const LobbyState& lobby, const DlcPack* pack)
 {

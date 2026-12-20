@@ -65,7 +65,7 @@ std::optional<Lineup> handle_menu(LobbyState& lobby, InputId input, MenuAction a
             for (std::size_t j = 0; j < lobby.seats.size(); ++j) {
                 const auto& selected = lobby.seats[j];
                 if (selected.input && selected.team == team && selected.locked)
-                    lineup.seats[i++] = {*selected.input, static_cast<int>(j + 1), team, selected.character};
+                    lineup.seats[i++] = {*selected.input, static_cast<int>(j + 1), team, selected.character, selected.profile};
             }
         lineup.map = *lobby.winner;
         return lineup;

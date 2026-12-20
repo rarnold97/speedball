@@ -9,6 +9,29 @@ namespace {
 constexpr InputId keys{InputKind::Keyboard, 0}, arrows{InputKind::Keyboard, 1};
 constexpr InputId pad(int id) { return {InputKind::Controller, id}; }
 
+TEST(ProfileLobby, PacksIdsWithOriginalPlayers)
+{
+    LobbyState lobby;
+    handle_menu(lobby, keys, MenuAction::Start);
+    handle_menu(lobby, keys, MenuAction::Confirm);
+    lobby.seats[0].profile = 11;
+    handle_menu(lobby, keys, MenuAction::Right);
+    handle_menu(lobby, keys, MenuAction::Confirm);
+    handle_menu(lobby, keys, MenuAction::Confirm);
+    handle_menu(lobby, pad(42), MenuAction::Confirm);
+    lobby.seats[1].profile = 22;
+    handle_menu(lobby, pad(42), MenuAction::Confirm);
+    handle_menu(lobby, pad(42), MenuAction::Confirm);
+    handle_menu(lobby, keys, MenuAction::Start);
+    handle_menu(lobby, keys, MenuAction::Confirm);
+    const auto lineup = handle_menu(lobby, pad(42), MenuAction::Confirm);
+    ASSERT_TRUE(lineup);
+    EXPECT_EQ(lineup->seats[0].player, 2);
+    EXPECT_EQ(lineup->seats[1].player, 1);
+    for (int i = 0; i < 2; ++i)
+        EXPECT_EQ(lineup->seats[i].profile, lobby.seats[lineup->seats[i].player - 1].profile);
+}
+
 TEST(Lobby, TiesIncludeOnlyLeadersAndPluralityNeedsNoRunoff)
 {
     using enum arena::MapId;
