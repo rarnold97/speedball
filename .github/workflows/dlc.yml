@@ -1,0 +1,81 @@
+name: Standalone DLC installer
+on:
+  pull_request:
+    paths:
+      - 'packaging/dlc/**'
+      - '.github/workflows/dlc.yml'
+      - 'tests/test_standalone_dlc.py'
+      - 'packaging/retropie/Dockerfile'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DLC_FILE: Speedball-v0.1.0-beta.3-a-nu-perspective.zip
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          git fetch --no-tags origin refs/tags/v0.1.0-beta.3:refs/tags/v0.1.0-beta.3
+          python3 packaging/dlc/package.py v0.1.0-beta.3 "dist/$DLC_FILE"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dlc-candidate
+          path: dist/${{ env.DLC_FILE }}
+          if-no-files-found: error
+  windows:
+    needs: package
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: dlc-candidate
+          path: dist
+      - shell: pwsh
+        run: |
+          $env:SPEEDBALL_DLC_ZIP = "dist/$env:DLC_FILE"
+          python -B -m unittest discover -s tests -p test_standalone_dlc.py -v
+  retropie:
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: dlc-candidate
+          path: dist
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm
+      - run: |
+          docker build --platform linux/arm/v7 --target runtime -t speedball-dlc-buster packaging/retropie
+          docker run --rm --network none --platform linux/arm/v7 --user "$(id -u):$(id -g)" \
+            -v "$PWD:/src:ro" -w /src -e SPEEDBALL_DLC_ZIP="dist/$DLC_FILE" \
+            speedball-dlc-buster python3 -B -m unittest discover -s tests -p test_standalone_dlc.py -v
+  verified:
+    needs: [windows, retropie]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dlc-candidate
+          path: dist
+      - working-directory: dist
+        run: sha256sum "$DLC_FILE" > "$DLC_FILE.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-standalone-dlc
+          path: dist/
+          if-no-files-found: error

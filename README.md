@@ -81,6 +81,8 @@ When release installers are available, test them on a clean target system. Insta
 
 ## DLC 1: A Nu Perspective
 
+If your [GitHub Release](https://github.com/rarnold97/speedball/releases) offers a standalone A Nu Perspective ZIP, extract it fully. On Windows, double-click `install.bat`; for RetroPie, follow the [USB and menu instructions](docs/retropie.md#optional-a-nu-perspective-dlc). Run the installer again and choose **Remove** to uninstall. The DLC installer does not install Speedball itself.
+
 The base game works without the add-on. To install a local copy, copy `assets/dlc/character-pack-01` into a `dlc` folder under the game's per-user SDL preferences directory and restart. Use the directory that contains `controller-bindings.json` (if you have saved a binding). Typical locations are `~/Library/Application Support/Speedball/Speedball` on macOS, `%APPDATA%\Speedball\Speedball` on Windows, and `${XDG_DATA_HOME:-$HOME/.local/share}/Speedball/Speedball` on Linux. Keep `manifest.json` directly inside `character-pack-01`. Remove that pack folder and restart to return to the base roster and music. If an application already includes a bundled pack, remove that copy too or use a fresh base build.
 
 For a bundled **development** build, configure a fresh CMake build directory with `-DSPEEDBALL_STAGE_NU_DLC=ON`; the option is off by default. Bundled packs are checked first. If DLC character assets are incomplete, the game uses the base roster; missing or incomplete DLC title art falls back to the base title without disabling the characters.

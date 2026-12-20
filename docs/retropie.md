@@ -11,6 +11,12 @@ Use the `Speedball-<tag>-retropie-rpi4-armhf.zip` release on RetroPie 4.8 with *
 
 Hold **Start + Select** (SDL Back) on one controller for one second to return to the frontend, or press **F10**. If launch fails, check `~/speedball.log`.
 
+## Optional A Nu Perspective DLC
+
+Install the base game first. If your release offers the standalone DLC ZIP, extract it to a flash drive. Run `bash install-dlc.sh` from the extracted folder or use **RetroPie → File Manager** to copy `install-dlc.sh`, `install_dlc.py`, `pack-files.json` and the entire `character-pack-01` folder into `~/RetroPie/retropiemenu/`. Rename the copied launcher to `Install A Nu Perspective.sh`, restart EmulationStation and select it from the RetroPie menu.
+
+Choose **Install**, then relaunch Speedball. Look for **DLC INSTALLED** and browse past the original four characters in the lobby. To uninstall, run the same installer again and choose **Remove**. The base game, controls and other settings are unchanged. The standalone ZIP does not contain the contributor soundtrack.
+
 ## Removal and recovery
 
 Rerun the installer from either location, choose **Uninstall** (`3` at the text prompt), confirm, then restart EmulationStation. Removal needs only the script. It removes owned files from `~/RetroPie/ports/speedball/` and the owned `~/RetroPie/roms/ports/Speedball.sh`; preferences and other games remain. Shared or modified Ports entries are retained.
