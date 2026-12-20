@@ -480,9 +480,9 @@ TEST_F(VirtualController, CpuReclaimConsumesRemappedSouthPowerThroughRelease)
     const auto ticks = [&](int n) { for (int i = 0; i < n; ++i) game.OnUpdate(1.f / 60.f); };
     for (int goal = 1; goal <= 2; ++goal) {
         button(3, SDL_CONTROLLER_BUTTON_DPAD_RIGHT, true);
-        ticks(80);
+        ticks(45);
         tap(3, SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
-        ticks(60);
+        ticks(105);
         button(3, SDL_CONTROLLER_BUTTON_DPAD_RIGHT, false);
         for (int i = 0; i < 1000 && game.frame().meters[1] == 4 - goal; ++i) ticks(1);
         ASSERT_EQ(game.frame().meters[1], 3 - goal) << "goal " << goal << " other meter " << game.frame().meters[0] << " ball " << game.frame().ball_x << "," << game.frame().ball_y << " p1 " << game.frame().seats[0].x << "," << game.frame().seats[0].y;

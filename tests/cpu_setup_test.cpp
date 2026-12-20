@@ -891,8 +891,8 @@ TEST(CpuOwner, DisconnectDuringScoredGoalPausesDissolve)
     send(keys, LocalButton::Confirm); send(keys, LocalButton::Confirm);
     send(keys, LocalButton::Right); send(keys, LocalButton::Confirm); // Open arena.
     game.OnUpdate(0.f); game.OnUpdate(3.f);
-    send(keys, LocalButton::Right); ticks(67);
-    send(keys, LocalButton::Up); send(keys, LocalButton::Up, false); ticks(103);
+    send(keys, LocalButton::Right); ticks(45);
+    send(keys, LocalButton::Up); send(keys, LocalButton::Up, false); ticks(85);
     send(keys, LocalButton::Right, false);
     bool scored = false;
     for (int i = 0; i < 600; ++i) {
@@ -1105,9 +1105,9 @@ TEST(CpuExhibition, TitleThroughRematch)
     for (int round = 0; round < 5; ++round) {
         SCOPED_TRACE(round);
         const auto before = game.frame().meters;
-        send(owner, LocalButton::Right); ticks(67);
+        send(owner, LocalButton::Right); ticks(45);
         send(owner, LocalButton::Up); send(owner, LocalButton::Up, false);
-        ticks(103); send(owner, LocalButton::Right, false);
+        ticks(85); send(owner, LocalButton::Right, false);
         for (int i = 0; i < 3000 && game.frame().meters == before; ++i) ticks(1);
         ASSERT_NE(game.frame().meters, before) << "no goal within budget, ball "
             << game.frame().ball_x << "," << game.frame().ball_y;
@@ -1148,9 +1148,9 @@ TEST(CpuExhibition, TitleThroughRematch)
     for (int round = 0; round < 5; ++round) {
         SCOPED_TRACE(round);
         const auto before = game.frame().meters;
-        send(owner, LocalButton::Right); ticks(67);
+        send(owner, LocalButton::Right); ticks(45);
         send(owner, LocalButton::Up); send(owner, LocalButton::Up, false);
-        ticks(103); send(owner, LocalButton::Right, false);
+        ticks(85); send(owner, LocalButton::Right, false);
         for (int i = 0; i < 10000 && game.frame().meters == before; ++i) ticks(1);
         ASSERT_NE(game.frame().meters, before);
         for (int i = 0; i < 1200; ++i) {
@@ -1310,11 +1310,13 @@ TEST(CpuExhibition, CoopGameOverReclaimRematchAndBack)
     ASSERT_EQ(game.setup_frame()->cpu_setup->stage, CpuStage::Maps);
     EXPECT_TRUE(game.setup_frame()->voting);
     EXPECT_FALSE(game.setup_frame()->winner);
-    ASSERT_EQ(game.setup_frame()->votes.size(), 2u);
-    for (const auto& vote : game.setup_frame()->votes) EXPECT_FALSE(vote.locked);
-    EXPECT_EQ(game.setup_frame()->cpu_setup->rivals[0], Character::Layne);
-    EXPECT_EQ(game.setup_frame()->cpu_setup->rivals[1], Character::Layne);
-    for (const auto& vote : game.setup_frame()->votes) EXPECT_EQ(vote.map, arena::MapId::Open);
+    const auto maps_frame = game.setup_frame();
+    ASSERT_TRUE(maps_frame);
+    ASSERT_EQ(maps_frame->votes.size(), 2u);
+    for (const auto& vote : maps_frame->votes) EXPECT_FALSE(vote.locked);
+    EXPECT_EQ(maps_frame->cpu_setup->rivals[0], Character::Layne);
+    EXPECT_EQ(maps_frame->cpu_setup->rivals[1], Character::Layne);
+    for (const auto& vote : maps_frame->votes) EXPECT_EQ(vote.map, arena::MapId::Open);
     send(p1, LocalButton::Confirm); send(replacement, LocalButton::Confirm);
     ASSERT_EQ(game.setup_frame()->winner, arena::MapId::Open);
     game.OnUpdate(1.f);
@@ -1394,10 +1396,10 @@ TEST_P(CpuSoloPublicMaps, TitleRealGoalsGameOverAndRematch)
             }
             const auto f=game.frame();
             const bool clear_to_jump=map!=3 || f.seats[0].x<65.f || f.seats[0].y<=128.f || f.ball_x>=150.f || f.ball_y>=115.f;
-            if (map==3 ? (tick%25==0 && clear_to_jump && f.seats[0].y>f.ball_y+8.f) : map==0 ? (tick<300 && tick%25==0) : tick==67) {
+            if (map==3 ? (tick%25==0 && clear_to_jump && f.seats[0].y>f.ball_y+8.f) : map==0 ? (tick<300 && tick%25==0) : (map==1 && !controller ? tick==45 : tick==67)) {
                 send(LocalButton::Up); send(LocalButton::Up,false);
             }
-            if (map!=3 && tick==(map==0 ? 300 : 170)) send(LocalButton::Right,false);
+            if (map!=3 && tick==(map==0 ? 300 : map==1 && !controller ? 130 : 170)) send(LocalButton::Right,false);
             const auto before=game.frame();
             game.OnUpdate(1.f/60.f);
             const auto after=game.frame();

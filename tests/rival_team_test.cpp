@@ -334,8 +334,8 @@ TEST(RivalTeam, EachSeatUninterruptedOpenScoringFromRest)
   lineup.seats[0].cpu=lineup.seats[1].cpu=true;
   lineup.seats[0].character=lineup.seats[1].character=Character::Layne;
   const float dir=side==Side::Left ? 1.f : -1.f;
-  m.ball.position={side==Side::Left ? 250.f : 69.f,55}; m.ball.velocity={}; m.ball.grounded=false;
-  m.players[shooter].position={m.ball.position.x-dir*18,50}; m.players[shooter].velocity={}; m.players[shooter].grounded=false;
+  m.ball.position={side==Side::Left ? 250.f : 69.f,60}; m.ball.velocity={}; m.ball.grounded=false;
+  m.players[shooter].position={m.ball.position.x-dir*18,55}; m.players[shooter].velocity={}; m.players[shooter].grounded=false;
   m.players[1-shooter].position={side==Side::Left ? 30.f : 290.f,100}; m.players[1-shooter].velocity={}; m.players[1-shooter].grounded=false;
   m.players[2].position={side==Side::Left ? 20.f : 300.f,150};
   m.players[3].position={side==Side::Left ? 40.f : 280.f,150};
