@@ -20,7 +20,9 @@ public:
     // Updates inventory and returns whether this is a fresh physical press.
     bool observe(const LocalInputEvent& event);
     void advance(float seconds);
-    void open();
+    void open(int selectable_players = 4);
+    void close();
+    bool connected(int id) const { return devices_.contains(id); }
     bool is_open() const { return open_; }
     void on_input(const LocalInputEvent& event, const ControllerSlots& slots, bool paused_match, bool fresh_press);
     ControllerSettingsFrame frame(const ControllerSlots& slots, bool paused_match) const;
@@ -43,6 +45,7 @@ private:
     std::optional<int> active_device_;
     bool open_{};
     int slot_{}, row_{};
+    int selectable_players_{4};
     bool capturing_{};
     std::optional<int> capture_device_;
     std::string_view notice_;

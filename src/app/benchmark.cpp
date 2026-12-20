@@ -82,7 +82,7 @@ int run_benchmark(const std::filesystem::path& assets, AspectRatio aspect, bool 
         const auto settings = timed ? std::nullopt : game_layer.controller_settings_frame();
         if (!settings && setup && setup->title) {
             if (!title_view) title_view = std::make_unique<TitleScreen>(renderer, assets.parent_path() / "title-screen", pack);
-            title_view->draw(fit, game_layer.title_elapsed_ms(), setup->mode, borderless);
+            title_view->draw(fit, game_layer.title_elapsed_ms(), setup->mode, borderless, setup->cpu_highlight);
             SDL_RenderPresent(&renderer);
             return true;
         }

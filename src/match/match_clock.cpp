@@ -5,7 +5,7 @@
 
 namespace speedball {
 
-TickEvents MatchClock::advance(Match& match, double seconds, std::array<SeatAction, 4> actions)
+TickEvents MatchClock::advance(Match& match, double seconds, std::array<SeatAction, 4> actions, const TickSource* source)
 {
     TickEvents all;
     if (match.paused || match.phase == Phase::GameOver) return all;
@@ -30,7 +30,17 @@ TickEvents MatchClock::advance(Match& match, double seconds, std::array<SeatActi
         pending_jump = {};
         pending_dive = {};
         pending_dash = {};
-        auto events = step(match, actions);
+        auto tick_actions = actions;
+        if (source) {
+            const auto cpu_actions = match.phase == Phase::Playing
+                ? source->decide(match) : std::array<SeatAction, 4>{};
+            for (int i = 0; i < match.seat_count; ++i)
+                if (source->cpu[i]) tick_actions[i] = cpu_actions[i];
+        }
+        auto events = step(match, tick_actions);
+        if (source && match.phase == Phase::Playing &&
+            !std::ranges::any_of(events, [](const auto& e) { return e.kind == EventKind::Kickoff; }))
+            source->observed(match, events);
         for (const auto& event : events) {
             if (event.kind == EventKind::Kickoff || event.kind == EventKind::GoalCrossing) previous = match;
             if (event.kind == EventKind::PowerCatch || event.kind == EventKind::PowerLaunch) {
