@@ -589,6 +589,12 @@ void ArenaView::draw_setup(const SetupFrame& frame)
     const auto text = [&](int x, int y, int scale, std::string_view label, SDL_Color ink) {
         impl_->font.draw(x, y, label, ink, scale, scale);
     };
+    if (frame.profiles) {
+        fill({0, 0, 320, 180}, panel);
+        for (const auto& line : profile_lines(*frame.profiles))
+            impl_->font.draw(line.x, line.y, line.text, white, line.scale, line.scale);
+        return;
+    }
     if (frame.voting) {
         text(6,3,2,frame.winner ? "MAP SELECTED" : "VOTE FOR A MAP",white);
         for (int i=0;i<arena::map_count;++i) {
@@ -646,9 +652,8 @@ void ArenaView::draw_setup(const SetupFrame& frame)
     }
     for (int i = 0; i < 4; ++i)
         text(6 + i % 2 * 157, 162 + i / 2 * 6, 1, frame.seat_status[i], white);
-    if (frame.ready) text(249, 168, 1, "MAP VOTE", green);
-    text(6, 174, 1, "WASD SPACE Q E / ARROWS ENTER BKSP RSHIFT / DPAD A B START", muted);
-    if (frame.ready) text(247, 174, 1, "E/RSHIFT/START", green);
+    if (frame.ready) text(6, 174, 1, "MAP VOTE: E / RSHIFT / START", green);
+    else text(6, 174, 1, "WASD SPACE Q E / ARROWS ENTER BKSP RSHIFT / DPAD A B START", muted);
 }
 
 }
