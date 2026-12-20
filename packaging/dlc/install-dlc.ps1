@@ -21,17 +21,17 @@ function Get-PackHash([string]$Path) {
 
 function Assert-Pack([string]$Folder, [bool]$Installed) {
     Assert-OrdinaryDirectory $Folder
-    $prefix = $Folder.Length + 1
-    $dirs = [Collections.Generic.Stack[string]]::new()
-    $dirs.Push($Folder)
+    $dirs = [Collections.Stack]::new()
+    $dirs.Push(@{ Path = $Folder; Prefix = '' })
     $seen = 0
     while ($dirs.Count -gt 0) {
-        foreach ($item in Get-ChildItem -LiteralPath ($dirs.Pop()) -Force) {
-            $name = $item.FullName.Substring($prefix).Replace('\', '/')
+        $current = $dirs.Pop()
+        foreach ($item in Get-ChildItem -LiteralPath $current.Path -Force) {
+            $name = $current.Prefix + $item.Name
             if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Unexpected link: $name" }
             if ($item.PSIsContainer) {
                 if (-not $ExpectedDirectories.Contains($name)) { throw "Unexpected directory: $name" }
-                $dirs.Push($item.FullName)
+                $dirs.Push(@{ Path = $item.FullName; Prefix = $name + '/' })
             } elseif (-not ($Installed -and $name -ceq $Marker)) {
                 if (-not $Expected.ContainsKey($name) -or
                     (Get-PackHash $item.FullName) -ne $Expected[$name]) {
