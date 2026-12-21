@@ -4,6 +4,7 @@
 #include "match/match_clock.hpp"
 #include "view/arena_view.hpp"
 #include "app/double_tap.hpp"
+#include "app/rival_team.hpp"
 #include "app/goal_quips.hpp"
 #include "app/controller_settings.hpp"
 #include "audio/cues.hpp"
@@ -36,6 +37,7 @@ private:
     void start_match();
     void return_to_title();
     void clear_inputs();
+    bool consume_cpu_input(const LocalInputEvent& event, bool fresh_press);
     ControllerSlots controller_slots() const;
     AudioSink audio_;
     AspectRatio aspect_;
@@ -53,13 +55,17 @@ private:
     std::optional<Lineup> lineup_, pending_;
     float reveal_remaining_{};
     double kickoff_remaining_{};
+    bool skip_solo_start_delta_{};
     std::array<bool, 4> vacant_{};
+    std::array<std::optional<LocalInputEvent>, 2> claim_held_{};
     Match match_{};
     Roster roster_{Character::Layne, Character::Scott, Character::Kurt, Character::Chris};
     std::mt19937 quote_rng_{std::random_device{}()};
     std::optional<GoalQuote> quote_;
     GoalQuips quips_;
     MatchClock clock_;
+    std::optional<RivalTeam> rivals_;
+    std::array<bool, 4> cpu_seats_{};
     std::array<std::array<bool, 2>, 4> direction_{};
     std::array<bool, 4> down_held_{};
     std::array<float, 4> crouch_progress_{}, slide_remaining_{};

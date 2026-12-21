@@ -134,10 +134,20 @@ SetupFrame make_setup_frame(const LobbyState& lobby, const DlcPack* pack)
         "Plagued by stomach pain, he drinks Pennyroyal tea. Mosquitos and his lobito heavy on his mind, Kurt questions whether he is dumb or just happy. He just hopes he can finally find his friends, in his head, even if he thinks he is ugly.",
         "Chris Laments about how the seasons just roll on by, as he waits in solitude, like a stone. After falling through black days, hopes that one more time around, he might get it, in order to defeat the legendary spoonman."};
     SetupFrame frame{};
+    frame.cpu_highlight = lobby.cpu_highlight;
+    frame.cpu_setup = lobby.cpu_setup;
+    frame.rivals = available_rivals(pack);
+    frame.solo_map = lobby.seats[0].vote;
+    if (lobby.cpu_setup) {
+        frame.mode = lobby.cpu_setup->mode;
+        const int humans = lobby.cpu_setup->mode == Mode::OneVsOne ? 1 : 2;
+        for (int i = 0; i < humans; ++i)
+            if (lobby.cpu_setup->vacant[i]) { frame.missing_player = i + 1; break; }
+    }
     frame.has_dlc = pack != nullptr;
     frame.roster_page = pack ? lobby.roster_page : 0;
     frame.title = lobby.title;
-    frame.mode = lobby.mode;
+    frame.mode = lobby.cpu_setup ? lobby.cpu_setup->mode : lobby.mode;
     frame.ready = ready(lobby);
     frame.voting = lobby.voting;
     frame.winner = lobby.winner;
@@ -183,7 +193,8 @@ SetupFrame make_setup_frame(const LobbyState& lobby, const DlcPack* pack)
         const auto& seat = lobby.seats[i];
         const std::string number = "P" + std::to_string(i+1);
         if (!seat.input) {
-            if (i < (lobby.mode == Mode::OneVsOne ? 2 : 4)) frame.seat_status[i] = number + " PRESS CONFIRM TO JOIN";
+            const int limit = lobby.cpu_setup ? (frame.mode == Mode::OneVsOne ? 1 : 2) : (lobby.mode == Mode::OneVsOne ? 2 : 4);
+            if (i < limit) frame.seat_status[i] = number + (lobby.cpu_setup && lobby.cpu_setup->vacant[i] ? " CONFIRM TO REJOIN" : " PRESS CONFIRM TO JOIN");
             continue;
         }
         const Side team = seat.team.value_or(seat.cursor_team);
@@ -196,10 +207,9 @@ SetupFrame make_setup_frame(const LobbyState& lobby, const DlcPack* pack)
         const auto& seat = lobby.seats[i];
         if (!seat.input || !seat.team) continue;
         const int pick = static_cast<int>(seat.character);
-        if (pick / 4 != frame.roster_page) {
-            if (pack) frame.seat_status[i] += ": " + std::string(pick < 4 ? character_names[pick] : std::string_view(pack->characters[pick % 4].name));
-            continue;
-        }
+        if (lobby.cpu_setup || (pack && pick / 4 != frame.roster_page))
+            frame.seat_status[i] += ": " + std::string(pick < 4 ? character_names[pick] : std::string_view(pack->characters[pick % 4].name));
+        if (pick / 4 != frame.roster_page) continue;
         auto& card = frame.cards[pick % 4];
         const int index = card.badge_count++;
         card.badges[index] = {

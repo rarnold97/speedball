@@ -589,20 +589,27 @@ void ArenaView::draw_setup(const SetupFrame& frame)
     const auto text = [&](int x, int y, int scale, std::string_view label, SDL_Color ink) {
         impl_->font.draw(x, y, label, ink, scale, scale);
     };
+    if (frame.missing_player > 0) {
+        fill({0, 0, 320, 180}, black);
+        text(32, 68, 2, "P" + std::to_string(frame.missing_player) + " DISCONNECTED", white);
+        text(32, 92, 2, "CONFIRM TO REJOIN", white);
+        return;
+    }
     if (frame.profiles) {
         fill({0, 0, 320, 180}, panel);
         for (const auto& line : profile_lines(*frame.profiles))
             impl_->font.draw(line.x, line.y, line.text, white, line.scale, line.scale);
         return;
     }
-    if (frame.voting) {
-        text(6,3,2,frame.winner ? "MAP SELECTED" : "VOTE FOR A MAP",white);
+    const bool solo_maps = frame.cpu_setup && frame.cpu_setup->stage == CpuStage::Maps && frame.cpu_setup->mode == Mode::OneVsOne;
+    if (frame.voting || solo_maps) {
+        text(6,3,2,frame.winner ? "MAP SELECTED" : (solo_maps ? "SELECT A MAP" : "VOTE FOR A MAP"),white);
         for (int i=0;i<arena::map_count;++i) {
             const auto id = static_cast<arena::MapId>(i);
             const auto& layout = arena::layout(id);
             const int x=5+(i%3)*104, y=20+(i/3)*71;
             fill({x,y,101,68},panel);
-            fill({x,y,101,1},frame.winner == id ? green : muted);
+            fill({x,y,101,1},frame.winner == id || (solo_maps && frame.solo_map == id) ? green : muted);
             text(x+3,y+3,1,layout.name,white);
             draw_layout(r,layout,{x+3,y+9,95,47},false);
             int marker=0;
@@ -614,7 +621,48 @@ void ArenaView::draw_setup(const SetupFrame& frame)
             }
         }
         if (frame.winner) text(6,166,2,arena::layout(*frame.winner).name,green);
-        else text(6,166,1,"LEFT / RIGHT: MAP    CONFIRM: LOCK    BACK: UNLOCK",white);
+        else text(6,166,1,solo_maps ? "LEFT / RIGHT: MAP   CONFIRM: PLAY   BACK: RIVAL" : "LEFT / RIGHT: MAP    CONFIRM: LOCK    BACK: UNLOCK",white);
+        return;
+    }
+    if (frame.cpu_setup && frame.cpu_setup->stage == CpuStage::Format) {
+        text(8, 10, 2, "PLAY VS CPU", white);
+        text(30, 55, 2, frame.mode == Mode::OneVsOne ? "> SOLO <" : "SOLO", frame.mode == Mode::OneVsOne ? green : muted);
+        text(30, 80, 2, frame.mode == Mode::TwoVsTwo ? "> CO-OP <" : "CO-OP", frame.mode == Mode::TwoVsTwo ? green : muted);
+        text(8, 165, 1, "P1: CHOOSE FORMAT  CONFIRM: NEXT  BACK: TITLE", white);
+        return;
+    }
+    if (frame.cpu_setup && frame.cpu_setup->stage == CpuStage::Rivals) {
+        const auto& setup = *frame.cpu_setup;
+        text(6, 3, 2, "P1 SELECT RIVAL " + std::to_string(setup.pick + 1), white);
+        int selected = 0;
+        for (int i = 0; i < static_cast<int>(frame.rivals.size()); ++i) {
+            const auto& rival = frame.rivals[i];
+            const auto name = static_cast<int>(rival.character) < 4 ? character_names[static_cast<int>(rival.character)] : std::string_view{};
+            const std::array<std::string_view, 4> dlc_names{"FRED", "TRENT", "CHESTER", "MAYNARD"};
+            const auto label = name.empty() ? dlc_names[static_cast<int>(rival.character)-4] : name;
+            if (rival.character == setup.rivals[setup.pick]) selected = i;
+            text(8, 20 + i * 11, 1, std::to_string(i+1) + ". " + std::string(label) + " - " + std::string(rival.style), rival.character == setup.rivals[setup.pick] ? green : muted);
+        }
+        auto habit = frame.rivals[selected].habit;
+        int y = 115;
+        while (!habit.empty()) {
+            auto length = std::min<std::size_t>(habit.size(), 72);
+            if (length < habit.size()) { const auto split = habit.rfind(' ', length); if (split != std::string_view::npos && split) length = split; }
+            text(8, y, 1, habit.substr(0, length), white);
+            habit.remove_prefix(length);
+            if (habit.starts_with(' ')) habit.remove_prefix(1);
+            y += 8;
+        }
+        if (setup.pick > 0) {
+            for (const auto& rival : frame.rivals) if (rival.character == setup.rivals[0]) {
+                const int id = static_cast<int>(rival.character);
+                const std::array<std::string_view, 4> dlc_names{"FRED", "TRENT", "CHESTER", "MAYNARD"};
+                text(8, 148, 1, "RIVAL 1: " + std::string(id < 4 ? character_names[id] : dlc_names[id-4]), green);
+            }
+        }
+        text(8, 138, 1, frame.seat_status[0], purple);
+        text(160, 138, 1, frame.seat_status[1], purple);
+        text(8, 165, 1, "P1: MOVE  CONFIRM: SELECT  BACK: PREVIOUS", white);
         return;
     }
     if (frame.has_dlc) {
@@ -652,8 +700,8 @@ void ArenaView::draw_setup(const SetupFrame& frame)
     }
     for (int i = 0; i < 4; ++i)
         text(6 + i % 2 * 157, 162 + i / 2 * 6, 1, frame.seat_status[i], white);
-    if (frame.ready) text(6, 174, 1, "MAP VOTE: E / RSHIFT / START", green);
-    else text(6, 174, 1, "WASD SPACE Q E / ARROWS ENTER BKSP RSHIFT / DPAD A B START", muted);
+    if (frame.ready && !frame.cpu_setup) text(6, 174, 1, "MAP VOTE: E / RSHIFT / START", green);
+    else text(6, 174, 1, frame.cpu_setup ? "CONFIRM: LOCK  BACK: UNLOCK / PREVIOUS" : "WASD SPACE Q E / ARROWS ENTER BKSP RSHIFT / DPAD A B START", muted);
 }
 
 }

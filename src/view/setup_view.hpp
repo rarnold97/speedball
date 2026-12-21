@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app/lobby.hpp"
+#include "app/rivals.hpp"
 #include "platform/window.hpp"
 
 #include <string>
@@ -34,6 +35,12 @@ struct ProfilePanel {
 struct SetupFrame {
     std::optional<ProfilePanel> profiles;
     std::array<std::string, 4> player_labels;
+    bool cpu_highlight{};
+    std::optional<CpuSetup> cpu_setup;
+    std::vector<Rival> rivals;
+    int missing_player{};
+    arena::MapId solo_map{};
+
     bool voting{};
     std::optional<arena::MapId> winner;
     std::vector<MapMarker> votes;
