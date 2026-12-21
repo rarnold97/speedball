@@ -99,8 +99,8 @@ std::optional<Lineup> handle_cpu_menu(LobbyState& lobby, InputId input, MenuActi
         }
         Lineup lineup{setup.mode};
         for (int i = 0; i < humans; ++i) {
-            lineup.seats[i] = {*lobby.seats[i].input, i + 1, Side::Left, lobby.seats[i].character, false};
-            lineup.seats[humans + i] = {{}, humans + i + 1, Side::Right, setup.rivals[i], true};
+            lineup.seats[i] = {*lobby.seats[i].input, i + 1, Side::Left, lobby.seats[i].character, lobby.seats[i].profile, false};
+            lineup.seats[humans + i] = {{}, humans + i + 1, Side::Right, setup.rivals[i], std::nullopt, true};
         }
         lineup.map = map;
         return lineup;

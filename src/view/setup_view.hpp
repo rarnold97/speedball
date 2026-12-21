@@ -23,12 +23,24 @@ struct SetupCard {
     int character{};
 };
 struct MapMarker { int player; arena::MapId map; Side team; bool locked; };
+enum class ProfilePage { Picker, Create, Leaderboard };
+struct ProfilePanel {
+    ProfilePage page{};
+    int player{};
+    std::vector<Profile> rows;
+    std::size_t cursor{}, name_offset{};
+    std::string draft, message;
+    char glyph{'A'};
+};
 struct SetupFrame {
+    std::optional<ProfilePanel> profiles;
+    std::array<std::string, 4> player_labels;
     bool cpu_highlight{};
     std::optional<CpuSetup> cpu_setup;
     std::vector<Rival> rivals;
     int missing_player{};
     arena::MapId solo_map{};
+
     bool voting{};
     std::optional<arena::MapId> winner;
     std::vector<MapMarker> votes;
@@ -39,6 +51,13 @@ struct SetupFrame {
     std::array<SetupCard, 4> cards;
     std::array<std::string, 4> seat_status;
 };
+// Non-ASCII and unsupported ASCII scalars use <U-XXXX> (four or more uppercase hex digits).
+// Offsets count original Unicode scalars; windows never split a fallback token.
+struct ProfileNameWindow { std::string text; bool more{}; };
+ProfileNameWindow profile_name_window(std::string_view name, std::size_t offset, std::size_t width);
+std::size_t profile_name_width(const Profile& profile);
+struct ProfileLine { float x, y, scale; std::string text; };
+std::vector<ProfileLine> profile_lines(const ProfilePanel& panel);
 SetupFrame make_setup_frame(const LobbyState& lobby, const DlcPack* pack = nullptr);
 
 }

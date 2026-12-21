@@ -1358,11 +1358,21 @@ TEST_P(CpuSoloPublicMaps, TitleRealGoalsGameOverAndRematch)
     using namespace speedball;
     const auto [map, controller]=GetParam();
     SCOPED_TRACE(::testing::Message() << "map=" << map << " controller=" << controller);
-    GameLayer game;
+    const auto dir = std::filesystem::temp_directory_path() / ("speedball-cpu-results-" + std::to_string(std::random_device{}()));
+    ASSERT_TRUE(std::filesystem::create_directory(dir));
+    struct Cleanup { std::filesystem::path path; ~Cleanup() { std::filesystem::remove_all(path); } } cleanup{dir};
+    ProfileBook book(dir / "profiles.json");
+    ASSERT_TRUE(book.create("Human"));
+    GameLayer game({}, AspectRatio::FourByThree, dir);
     const InputId owner{controller ? InputKind::Controller : InputKind::Keyboard, controller ? 23 : 0};
     auto send=[&](LocalButton button, bool down=true) { game.on_input({owner,button,down}); };
     if (controller) send(LocalButton::ControllerConnected);
     send(LocalButton::Down); send(LocalButton::Confirm); send(LocalButton::Confirm);
+    send(LocalButton::Power);
+    ASSERT_TRUE(game.setup_frame()->profiles);
+    send(LocalButton::Down); send(LocalButton::Down); send(LocalButton::Confirm);
+    ASSERT_FALSE(game.setup_frame()->profiles);
+    EXPECT_EQ(game.setup_frame()->player_labels[0], "Human");
     send(LocalButton::Right); send(LocalButton::Confirm); // Scott
     send(LocalButton::Confirm); // Layne
     ASSERT_EQ(game.setup_frame()->cpu_setup->stage,CpuStage::Maps);
@@ -1431,6 +1441,10 @@ TEST_P(CpuSoloPublicMaps, TitleRealGoalsGameOverAndRematch)
     const auto final=game.frame();
     ASSERT_TRUE((final.meters[0]==0) != (final.meters[1]==0));
     const bool winning_right=final.meters[0]==0;
+    const auto profiles = ProfileBook(dir / "profiles.json").ranked();
+    ASSERT_EQ(profiles.size(), 1u);
+    EXPECT_EQ(profiles[0].wins, 0u);
+    EXPECT_EQ(profiles[0].losses, winning_right ? 1u : 0u);
     for (int seat=0;seat<lineup.seat_count;++seat) if (lineup.seats[seat].right_team==winning_right) {
         const auto name=character_names[lineup.seats[seat].character];
         EXPECT_NE(final.banner.find(name),std::string::npos) << final.banner;
@@ -1452,3 +1466,20 @@ TEST_P(CpuSoloPublicMaps, TitleRealGoalsGameOverAndRematch)
 INSTANTIATE_TEST_SUITE_P(AllMapsAndController, CpuSoloPublicMaps,
     ::testing::Values(std::pair{0,false},std::pair{1,false},std::pair{2,false},
                       std::pair{3,false},std::pair{4,false},std::pair{5,false},std::pair{1,true}));
+
+TEST(CpuProfileIntegration, SetupCarriesOnlyHumanProfileIntoLineup)
+{
+    using namespace speedball;
+    LobbyState lobby;
+    constexpr InputId player{InputKind::Keyboard, 0};
+    auto send = [&](MenuAction action) { return handle_menu(lobby, player, action); };
+    send(MenuAction::Down); send(MenuAction::Confirm); send(MenuAction::Confirm);
+    lobby.seats[0].profile = 37;
+    send(MenuAction::Confirm); send(MenuAction::Confirm);
+    auto lineup = send(MenuAction::Confirm);
+    ASSERT_TRUE(lineup);
+    EXPECT_EQ(lineup->seats[0].profile, 37);
+    EXPECT_FALSE(lineup->seats[0].cpu);
+    EXPECT_FALSE(lineup->seats[1].profile);
+    EXPECT_TRUE(lineup->seats[1].cpu);
+}

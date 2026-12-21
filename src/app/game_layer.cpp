@@ -4,15 +4,31 @@
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <limits>
 #include <utility>
 
 namespace speedball {
+
+bool record_winner(ProfileBook& book, const Lineup& lineup, const Match& match, std::optional<Side> solo_ai_side)
+{
+    if (!match.winner) return true;
+    std::vector<Participation> players;
+    for (int i = 0; i < match.seat_count; ++i) {
+        const auto team = match.teams[i];
+        if (lineup.seats[i].cpu || !lineup.seats[i].profile || (solo_ai_side && team == *solo_ai_side)) continue;
+        if (solo_ai_side && team == *match.winner) continue;
+        players.push_back({*lineup.seats[i].profile, team, lineup.seats[i].character});
+    }
+    if (players.empty()) return true;
+    return book.record(*match.winner, players);
+}
 
 GameLayer::GameLayer(AudioSink audio, AspectRatio aspect, std::optional<std::filesystem::path> preferences_dir, const DlcPack* pack)
     : Hazel::Layer("Speedball"), audio_(std::move(audio)), aspect_(aspect),
       display_file_(preferences_dir ? std::optional{*preferences_dir / "fullscreen-width.txt"} : std::nullopt),
       fullscreen_width_(display_file_ ? load_fullscreen_width(*display_file_) : max_fullscreen_width_percent),
-      controller_settings_(preferences_dir ? std::optional{*preferences_dir / "controller-bindings.json"} : std::nullopt), pack_(pack) {}
+      controller_settings_(preferences_dir ? std::optional{*preferences_dir / "controller-bindings.json"} : std::nullopt), pack_(pack),
+            profiles_(preferences_dir ? std::optional{*preferences_dir / "profiles.json"} : std::nullopt) {}
 
 void GameLayer::clear_inputs()
 {
@@ -59,6 +75,8 @@ void GameLayer::return_to_title()
     cpu_seats_ = {};
     pending_.reset();
     lobby_ = {};
+    profile_panel_.reset();
+    profile_owner_.reset();
     title_elapsed_ms_ = 0;
     quips_ = {};
     confirming_exit_ = false;
@@ -76,7 +94,28 @@ void GameLayer::OnEvent(Hazel::Event& event)
 std::optional<SetupFrame> GameLayer::setup_frame() const
 {
     if (lineup_) return {};
-    return make_setup_frame(lobby_, pack_);
+    auto frame = make_setup_frame(lobby_, pack_);
+    frame.profiles = profile_panel_;
+    if (profile_panel_) frame.title = false;
+    for (std::size_t i = 0; i < lobby_.seats.size(); ++i) {
+        frame.player_labels[i] = "Player " + std::to_string(i + 1);
+        const auto id = lobby_.seats[i].profile;
+        const auto* profile = id ? profiles_.find(*id) : nullptr;
+        if (profile) frame.player_labels[i] = profile_name_window(profile->name, 0, std::numeric_limits<std::size_t>::max()).text;
+        if (!lobby_.title && !lobby_.voting && lobby_.seats[i].input) {
+            const std::string_view raw_label = profile ? std::string_view(profile->name) : std::string_view(frame.player_labels[i]);
+            auto& status = frame.seat_status[i];
+            if (!lobby_.seats[i].team && lobby_.seats[i].status.empty())
+                status = lobby_.seats[i].cursor_team == Side::Left ? "PURPLE" : "GREEN";
+            const std::string hint = lobby_.cpu_setup && lobby_.cpu_setup->stage == CpuStage::Humans && !lobby_.seats[i].locked ? " F/SLASH/X: PROFILE" : !lobby_.seats[i].team ? " UP/DOWN: PROFILE" : "";
+            const auto available = 38 - std::min<std::size_t>(37, status.size() + hint.size());
+            auto label = profile_name_window(raw_label, 0, available);
+            if (label.more) label.text = profile_name_window(raw_label, 0, available - 1).text + ">";
+            status = label.text + ":" + status + hint;
+            if (status.size() > 39) status.resize(39);
+        }
+    }
+    return frame;
 }
 
 ControllerSlots GameLayer::controller_slots() const
@@ -101,6 +140,86 @@ std::optional<ControllerSettingsFrame> GameLayer::controller_settings_frame() co
 {
     if (!controller_settings_.is_open()) return {};
     return controller_settings_.frame(controller_slots(), lineup_.has_value());
+}
+
+bool GameLayer::handle_profiles(const LocalInputEvent& event)
+{
+    using Button = LocalButton;
+    if (lineup_) return false;
+    if (event.button == Button::Disconnected) {
+        if (profile_owner_ == event.input) { profile_panel_.reset(); profile_owner_.reset(); }
+        return false;
+    }
+    if (!event.pressed) return profile_panel_.has_value();
+    if (!profile_panel_) {
+        if (lobby_.title && event.button == Button::Power) {
+            profile_panel_ = ProfilePanel{};
+            profile_panel_->page = ProfilePage::Leaderboard;
+            profile_panel_->rows = profiles_.ranked();
+            profile_panel_->message = profiles_.available() ? profile_notice_ : "PROFILE STORAGE UNAVAILABLE";
+            return true;
+        }
+        const bool cpu_picker = lobby_.cpu_setup && lobby_.cpu_setup->stage == CpuStage::Humans && event.button == Button::Power;
+        if (lobby_.title || lobby_.voting || (!cpu_picker && (lobby_.cpu_setup || (event.button != Button::Up && event.button != Button::Down)))) return false;
+        const auto seat = std::ranges::find(lobby_.seats, std::optional{event.input}, &LobbySeat::input);
+        if (seat == lobby_.seats.end() || (!cpu_picker && seat->team) || (cpu_picker && seat->locked)) return false;
+        profile_owner_ = event.input;
+        profile_panel_ = ProfilePanel{};
+        profile_panel_->player = static_cast<int>(seat - lobby_.seats.begin()) + 1;
+        profile_panel_->rows = profiles_.ranked();
+        profile_panel_->message = profiles_.available() ? profile_notice_ : "PROFILE STORAGE UNAVAILABLE";
+        return true;
+    }
+    auto& panel = *profile_panel_;
+    if (panel.page == ProfilePage::Leaderboard) {
+        if (event.button == Button::Back) profile_panel_.reset();
+        else if (event.button == Button::Up && panel.cursor > 0) { --panel.cursor; panel.name_offset = 0; }
+        else if (event.button == Button::Down && panel.cursor + 1 < panel.rows.size()) { ++panel.cursor; panel.name_offset = 0; }
+        else if (event.button == Button::Left && panel.name_offset > 0) --panel.name_offset;
+        else if (event.button == Button::Right && !panel.rows.empty()) {
+            const auto& row = panel.rows[panel.cursor];
+            if (profile_name_window(row.name, panel.name_offset, profile_name_width(row)).more) ++panel.name_offset;
+        }
+        return true;
+    }
+    if (profile_owner_ != event.input) return true;
+    auto& seat = lobby_.seats[panel.player - 1];
+    if (panel.page == ProfilePage::Create) {
+        constexpr std::string_view glyphs = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 ";
+        if (event.button == Button::Left || event.button == Button::Right) {
+            auto index = glyphs.find(panel.glyph);
+            index = (index + glyphs.size() + (event.button == Button::Right ? 1 : -1)) % glyphs.size();
+            panel.glyph = glyphs[index];
+        } else if (event.button == Button::Confirm) panel.draft += panel.glyph;
+        else if (event.button == Button::Up && !panel.draft.empty()) panel.draft.pop_back();
+        else if (event.button == Button::Back) { panel.page = ProfilePage::Picker; panel.message.clear(); }
+        else if (event.button == Button::Start) {
+            const auto first = panel.draft.find_first_not_of(' ');
+            if (first == std::string::npos) panel.message = "NAME REQUIRED";
+            else {
+                const auto last = panel.draft.find_last_not_of(' ');
+                if (auto id = profiles_.create(panel.draft.substr(first, last - first + 1))) {
+                    seat.profile = *id; profile_panel_.reset(); profile_owner_.reset();
+                } else panel.message = "COULD NOT SAVE PROFILE";
+            }
+        }
+        return true;
+    }
+    if (event.button == Button::Back) { profile_panel_.reset(); profile_owner_.reset(); }
+    else if (event.button == Button::Up && panel.cursor > 0) { --panel.cursor; panel.name_offset = 0; }
+    else if (event.button == Button::Down && panel.cursor + 1 < panel.rows.size() + 2) { ++panel.cursor; panel.name_offset = 0; }
+    else if (event.button == Button::Left && panel.name_offset > 0) --panel.name_offset;
+    else if (event.button == Button::Right && panel.cursor >= 2 && profile_name_window(panel.rows[panel.cursor - 2].name, panel.name_offset, 50).more) ++panel.name_offset;
+    else if (event.button == Button::Confirm) {
+        if (panel.cursor == 1) { panel.page = ProfilePage::Create; panel.draft.clear(); panel.message.clear(); panel.glyph = 'A'; }
+        else {
+            const std::optional<ProfileId> id = panel.cursor == 0 ? std::nullopt : std::optional{panel.rows[panel.cursor - 2].id};
+            const bool occupied = id && std::ranges::any_of(lobby_.seats, [&](const LobbySeat& other) { return &other != &seat && other.input && other.profile == id; });
+            if (occupied) panel.message = "PROFILE IN USE";
+            else { seat.profile = id; profile_panel_.reset(); profile_owner_.reset(); }
+        }
+    }
+    return true;
 }
 
 bool GameLayer::consume_cpu_input(const LocalInputEvent& event, bool fresh_press)
@@ -136,6 +255,7 @@ bool GameLayer::consume_cpu_input(const LocalInputEvent& event, bool fresh_press
                 lobby_.winner.reset();
                 for (auto& seat : lobby_.seats) seat.vote_locked = false;
             }
+            if (profile_owner_ == event.input) { profile_panel_.reset(); profile_owner_.reset(); }
             confirming_exit_ = false;
             controller_settings_.close();
             clear_inputs();
@@ -174,6 +294,7 @@ bool GameLayer::consume_cpu_input(const LocalInputEvent& event, bool fresh_press
     if (!lineup_ && setup.stage == CpuStage::Humans && humans == 2 &&
         !lobby_.seats[1].input && valid_id && event.button == Button::Confirm &&
         (!event.pad_button || fresh_press)) return false;
+
     return true;
 }
 
@@ -187,7 +308,7 @@ void GameLayer::on_input(LocalInputEvent event, const std::function<void()>& tog
         if (!controller_settings_.is_open()) clear_inputs();
         return;
     }
-    if (!confirming_exit_ && event.button == Button::ControllerSettings && event.pressed && (!event.pad_button || fresh_press) &&
+    if (!profile_panel_ && !confirming_exit_ && event.button == Button::ControllerSettings && event.pressed && (!event.pad_button || fresh_press) &&
         ((!lineup_ && lobby_.title) || (lineup_ && match_.paused && match_.phase != Phase::GameOver))) {
         clear_inputs();
         const int human_slots = lineup_ && lobby_.cpu_setup
@@ -195,6 +316,7 @@ void GameLayer::on_input(LocalInputEvent event, const std::function<void()>& tog
         controller_settings_.open(human_slots);
         return;
     }
+    if (handle_profiles(event)) return;
     if (!lineup_) {
         if (!event.pressed) return;
         if (lobby_.title && event.button == Button::Back) {
@@ -230,7 +352,7 @@ void GameLayer::on_input(LocalInputEvent event, const std::function<void()>& tog
             }
             if (!lobby_.winner) pending_.reset();
         }
-        if (!was_title && lobby_.title) title_elapsed_ms_ = 0;
+        if (!was_title && lobby_.title) { title_elapsed_ms_ = 0; profile_panel_.reset(); profile_owner_.reset(); }
         return;
     }
     const auto& seats = lineup_->seats;
@@ -402,6 +524,7 @@ void GameLayer::OnUpdate(Hazel::Timestep elapsed)
         }
     }
     std::vector<Sound> sounds;
+    const bool had_winner = match_.winner.has_value();
     TickSource source{cpu_seats_,
         [this](const Match& match) { return rivals_->decide(visible_pitch(match)); },
         [this](const Match& match, const TickEvents& events) { rivals_->observe(visible_pitch(match), events); }};
@@ -431,6 +554,11 @@ void GameLayer::OnUpdate(Hazel::Timestep elapsed)
             quote_ = match_.winner ? std::nullopt : pick_goal_quote(match_, roster_, event.side, quote_rng_, pack_);
         }
     }
+    std::optional<Side> cpu_side;
+    for (int i = 0; i < match_.seat_count; ++i)
+        if (lineup_->seats[i].cpu) { cpu_side = match_.teams[i]; break; }
+    if (!had_winner && match_.winner && !record_winner(profiles_, *lineup_, match_, cpu_side))
+        profile_notice_ = "COULD NOT SAVE RESULT";
     if (audio_) audio_(music_for(false, &match_), sounds);
 
 }

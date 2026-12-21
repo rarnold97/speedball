@@ -222,15 +222,17 @@ void TitleScreen::draw(Rect fit, double elapsed_ms, Mode mode, bool borderless, 
         text(280, 11, "DLC INSTALLED", selected);
         text(280, 19, "A NU PERSPECTIVE", white);
     }
+
     text(36, 170, "A/D or arrows", dim);
     text(65, 170, "<", white);
     text(88, 168, mode == Mode::OneVsOne ? "[1v1]" : "1v1", mode == Mode::OneVsOne ? selected : dim, 1.7f);
     text(232, 168, mode == Mode::TwoVsTwo ? "[2v2]" : "2v2", mode == Mode::TwoVsTwo ? selected : dim, 1.7f);
     text(255, 170, ">", white);
     text(273, 170, "D-pad", dim);
-    text(160, 168, borderless ? "B/Q: BORDERLESS FULLSCREEN" : "B/Q: WINDOWED", selected);
-    text(160, 174, cpu_highlight ? "ENTER / A: PLAY VS CPU" : "ENTER / A: LOCAL  UP/DOWN: CPU", cpu_highlight ? selected : white);
-    text(36, 175, "F1/TOP: PADS", white);
+    text(160, 168, cpu_highlight ? "ENTER/A: CPU" : "ENTER/A:LOCAL UP/DOWN:CPU", cpu_highlight ? selected : white);
+    text(36, 175, borderless ? "B/Q: FULL" : "B/Q: WINDOW", selected);
+    text(290, 175, "F1/TOP: PADS", white);
+    text(160, 175, "F/SLASH/PAD X:LEADERBOARD", white);
 }
 
 }

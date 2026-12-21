@@ -182,10 +182,10 @@ TEST(TitleScreen, ShowsExplicitConfirmForLocalAndCpu)
     PixelFont font(*reference);
     for (bool cpu : {false, true}) {
         SCOPED_TRACE(cpu);
-        const std::string_view label = cpu ? "ENTER / A: PLAY VS CPU" : "ENTER / A: LOCAL  UP/DOWN: CPU";
+        const std::string_view label = cpu ? "ENTER/A: CPU" : "ENTER/A:LOCAL UP/DOWN:CPU";
         const SDL_Color ink = cpu ? SDL_Color{212,144,255,255} : SDL_Color{255,255,255,255};
         SDL_SetRenderDrawColor(reference.get(),0,0,0,255); SDL_RenderClear(reference.get());
-        font.draw(160 - (label.size()*pixel_text_advance - 1)/2, 174, label, ink);
+        font.draw(160 - (label.size()*pixel_text_advance - 1)/2, 168, label, ink);
         view.draw({0,0,320,180}, 350, Mode::OneVsOne, false, cpu);
         std::vector<std::uint8_t> mask(320*180*4), pixels(mask.size());
         ASSERT_EQ(SDL_RenderReadPixels(reference.get(), nullptr, SDL_PIXELFORMAT_RGBA32, mask.data(), 320*4), 0);

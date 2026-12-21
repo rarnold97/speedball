@@ -595,6 +595,12 @@ void ArenaView::draw_setup(const SetupFrame& frame)
         text(32, 92, 2, "CONFIRM TO REJOIN", white);
         return;
     }
+    if (frame.profiles) {
+        fill({0, 0, 320, 180}, panel);
+        for (const auto& line : profile_lines(*frame.profiles))
+            impl_->font.draw(line.x, line.y, line.text, white, line.scale, line.scale);
+        return;
+    }
     const bool solo_maps = frame.cpu_setup && frame.cpu_setup->stage == CpuStage::Maps && frame.cpu_setup->mode == Mode::OneVsOne;
     if (frame.voting || solo_maps) {
         text(6,3,2,frame.winner ? "MAP SELECTED" : (solo_maps ? "SELECT A MAP" : "VOTE FOR A MAP"),white);
@@ -694,9 +700,8 @@ void ArenaView::draw_setup(const SetupFrame& frame)
     }
     for (int i = 0; i < 4; ++i)
         text(6 + i % 2 * 157, 162 + i / 2 * 6, 1, frame.seat_status[i], white);
-    if (frame.ready && !frame.cpu_setup) text(249, 168, 1, "MAP VOTE", green);
-    text(6, 174, 1, frame.cpu_setup ? "CONFIRM: LOCK  BACK: UNLOCK / PREVIOUS" : "WASD SPACE Q E / ARROWS ENTER BKSP RSHIFT / DPAD A B START", muted);
-    if (frame.ready && !frame.cpu_setup) text(247, 174, 1, "E/RSHIFT/START", green);
+    if (frame.ready && !frame.cpu_setup) text(6, 174, 1, "MAP VOTE: E / RSHIFT / START", green);
+    else text(6, 174, 1, frame.cpu_setup ? "CONFIRM: LOCK  BACK: UNLOCK / PREVIOUS" : "WASD SPACE Q E / ARROWS ENTER BKSP RSHIFT / DPAD A B START", muted);
 }
 
 }
