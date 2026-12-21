@@ -28,11 +28,13 @@ public:
     std::optional<SetupFrame> setup_frame() const;
     std::optional<ControllerSettingsFrame> controller_settings_frame() const;
     void on_input(LocalInputEvent event, const std::function<void()>& toggle_display = {});
+    bool quit_requested() const { return quit_requested_; }
     AspectRatio aspect_ratio() const { return aspect_; }
     int fullscreen_width_percent() const { return fullscreen_width_; }
     double title_elapsed_ms() const { return title_elapsed_ms_; }
 
 private:
+    void apply_title_profile(InputId input);
     bool handle_profiles(const LocalInputEvent& event);
     void start_match();
     void return_to_title();
@@ -50,7 +52,9 @@ private:
     std::string profile_notice_;
     std::optional<ProfilePanel> profile_panel_;
     std::optional<InputId> profile_owner_;
+    std::optional<std::pair<InputId, ProfileId>> title_profile_;
     bool confirming_exit_{};
+    bool quit_requested_{};
     double title_elapsed_ms_{};
     std::optional<Lineup> lineup_, pending_;
     float reveal_remaining_{};

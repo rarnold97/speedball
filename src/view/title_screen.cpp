@@ -1,4 +1,5 @@
 #include "view/title_screen.hpp"
+#include "view/setup_view.hpp"
 #include "app/dlc_pack.hpp"
 #include "view/pixel_text.hpp"
 
@@ -190,7 +191,7 @@ TitleScreen::TitleScreen(SDL_Renderer& renderer, const std::filesystem::path& ro
 
 TitleScreen::~TitleScreen() = default;
 
-void TitleScreen::draw(Rect fit, double elapsed_ms, Mode mode, bool borderless, bool cpu_highlight)
+void TitleScreen::draw(Rect fit, double elapsed_ms, Mode mode, bool borderless, TitleChoice choice, std::string_view playing_as)
 {
     constexpr Size ui{320, 180};
 
@@ -229,7 +230,17 @@ void TitleScreen::draw(Rect fit, double elapsed_ms, Mode mode, bool borderless, 
     text(232, 168, mode == Mode::TwoVsTwo ? "[2v2]" : "2v2", mode == Mode::TwoVsTwo ? selected : dim, 1.7f);
     text(255, 170, ">", white);
     text(273, 170, "D-pad", dim);
-    text(160, 168, cpu_highlight ? "ENTER/A: CPU" : "ENTER/A:LOCAL UP/DOWN:CPU", cpu_highlight ? selected : white);
+    constexpr std::array<std::string_view, 6> choices{"LOCAL", "CPU", "Create profile", "Select profile", "High Score Leaderboard", "Quit Game"};
+    for (int i = 0; i < 6; ++i)
+        impl_->font.draw(fit.x + 8 * output_x, fit.y + (3 + i * 5) * output_y,
+                         choices[i], static_cast<int>(choice) == i ? selected : white,
+                         .75f * output_x, .75f * output_y);
+    if (!playing_as.empty()) {
+        auto shown = profile_name_window(playing_as, 0, 48);
+        if (shown.more) shown.text = profile_name_window(playing_as, 0, 47).text + ">";
+        text(160, 158, shown.text, white);
+    }
+    text(160, 168, "UP/DN ENTER/A:OK", white);
     text(36, 175, borderless ? "B/Q: FULL" : "B/Q: WINDOW", selected);
     text(290, 175, "F1/TOP: PADS", white);
     text(160, 175, "F/SLASH/PAD X:LEADERBOARD", white);

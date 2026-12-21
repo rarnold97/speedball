@@ -23,7 +23,8 @@ struct LobbySeat {
 };
 enum class CpuStage { Format, Humans, Rivals, Maps };
 struct CpuSetup { CpuStage stage{CpuStage::Format}; Mode mode{Mode::OneVsOne}; std::array<Character, 2> rivals{Character::Layne, Character::Layne}; int pick{}; std::array<bool, 2> vacant{}; };
-struct LobbyState { bool title{true}; Mode mode{}; std::array<LobbySeat, lobby_seat_limit> seats{}; bool voting{}; std::optional<arena::MapId> winner; int roster_page{}; std::size_t bio_page{}; bool cpu_highlight{}; std::optional<CpuSetup> cpu_setup; };
+enum class TitleChoice { Local, Cpu, CreateProfile, SelectProfile, Leaderboard, Quit };
+struct LobbyState { bool title{true}; Mode mode{}; std::array<LobbySeat, lobby_seat_limit> seats{}; bool voting{}; std::optional<arena::MapId> winner; int roster_page{}; std::size_t bio_page{}; TitleChoice title_choice{TitleChoice::Local}; std::optional<CpuSetup> cpu_setup; };
 struct LineupSeat { InputId input; int player{}; Side team{}; Character character{}; std::optional<ProfileId> profile{}; bool cpu{}; };
 struct Lineup { Mode mode{}; std::array<LineupSeat, lobby_seat_limit> seats{}; arena::MapId map{}; };
 

@@ -1,4 +1,5 @@
 #include "view/setup_view.hpp"
+#include "app/game_layer.hpp"
 
 #include "app/dlc_pack.hpp"
 #include "view/pixel_text.hpp"
@@ -21,6 +22,50 @@ TEST(ProfileView, SpaceGlyphHasVisibleName)
     panel.glyph = ' ';
     const auto lines = profile_lines(panel);
     EXPECT_TRUE(std::ranges::any_of(lines, [](const auto& line) { return line.text == "CHARACTER: SPACE"; }));
+}
+
+TEST(ProfileView, TitleEditorShowsOwnerSpecificControlsWithinBounds)
+{
+    struct Case { InputId owner; std::string_view edit, finish; };
+    const std::array cases{
+        Case{{InputKind::Keyboard, 0}, "A/D: LETTER  SPACE: ADD  W: DELETE", "E: SAVE  Q: CANCEL"},
+        Case{{InputKind::Keyboard, 1}, "LEFT/RIGHT: LETTER  ENTER: ADD  UP: DELETE", "RSHIFT: SAVE  BACKSPACE: CANCEL"},
+        Case{{InputKind::Controller, 42}, "D-PAD: LETTER  A: ADD  UP: DELETE", "START: SAVE  B: CANCEL"},
+    };
+    for (const auto& test : cases) {
+        GameLayer game;
+        for (auto button : {LocalButton::Down, LocalButton::Down, LocalButton::Confirm}) game.on_input({test.owner, button});
+        ASSERT_TRUE(game.setup_frame()->profiles);
+        ASSERT_EQ(game.setup_frame()->profiles->page, ProfilePage::Create);
+        const auto lines = profile_lines(*game.setup_frame()->profiles);
+        auto surface = std::unique_ptr<SDL_Surface, decltype(&SDL_FreeSurface)>(SDL_CreateRGBSurfaceWithFormat(0, 320, 180, 32, SDL_PIXELFORMAT_RGBA32), SDL_FreeSurface);
+        auto mask_surface = std::unique_ptr<SDL_Surface, decltype(&SDL_FreeSurface)>(SDL_CreateRGBSurfaceWithFormat(0, 320, 180, 32, SDL_PIXELFORMAT_RGBA32), SDL_FreeSurface);
+        ASSERT_TRUE(surface); ASSERT_TRUE(mask_surface);
+        auto renderer = std::unique_ptr<SDL_Renderer, decltype(&SDL_DestroyRenderer)>(SDL_CreateSoftwareRenderer(surface.get()), SDL_DestroyRenderer);
+        auto mask_renderer = std::unique_ptr<SDL_Renderer, decltype(&SDL_DestroyRenderer)>(SDL_CreateSoftwareRenderer(mask_surface.get()), SDL_DestroyRenderer);
+        ASSERT_TRUE(renderer); ASSERT_TRUE(mask_renderer);
+        ArenaView view(*renderer, SPEEDBALL_TEST_ASSETS);
+        view.draw_setup(*game.setup_frame());
+        PixelFont font(*mask_renderer);
+        SDL_SetRenderDrawColor(mask_renderer.get(), 0, 0, 0, 255); SDL_RenderClear(mask_renderer.get());
+        constexpr SDL_Color ink{229, 230, 234, 255};
+        font.draw(6, 27, test.edit, ink); font.draw(6, 34, test.finish, ink);
+        std::vector<std::uint8_t> pixels(320 * 180 * 4), mask(pixels.size());
+        ASSERT_EQ(SDL_RenderReadPixels(renderer.get(), nullptr, SDL_PIXELFORMAT_RGBA32, pixels.data(), 320 * 4), 0);
+        ASSERT_EQ(SDL_RenderReadPixels(mask_renderer.get(), nullptr, SDL_PIXELFORMAT_RGBA32, mask.data(), 320 * 4), 0);
+        int glyphs = 0, matched = 0;
+        for (std::size_t i = 0; i < mask.size(); i += 4) if (mask[i] == ink.r && mask[i+1] == ink.g && mask[i+2] == ink.b) {
+            ++glyphs;
+            if (std::equal(mask.begin()+i, mask.begin()+i+4, pixels.begin()+i)) ++matched;
+        }
+        ASSERT_GT(glyphs, 40); EXPECT_EQ(matched, glyphs);
+        EXPECT_TRUE(std::ranges::any_of(lines, [&](const auto& line) { return line.text == test.edit; }));
+        EXPECT_TRUE(std::ranges::any_of(lines, [&](const auto& line) { return line.text == test.finish; }));
+        for (const auto& line : lines) {
+            EXPECT_LE(line.x + line.text.size() * pixel_text_advance * line.scale, 320.f);
+            EXPECT_LE(line.y + pixel_text_height * line.scale, 180.f);
+        }
+    }
 }
 
 TEST(ProfileView, UnicodeFallbackWindowsNeverSplitTokens)

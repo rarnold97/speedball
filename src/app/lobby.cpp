@@ -29,12 +29,16 @@ std::optional<Lineup> handle_menu(LobbyState& lobby, InputId input, MenuAction a
 {
     if (input.kind == InputKind::Keyboard && (input.instance < 0 || input.instance > 1)) return {};
     if (lobby.title) {
-        if (action == MenuAction::Up || action == MenuAction::Down) lobby.cpu_highlight = !lobby.cpu_highlight;
-        if (!lobby.cpu_highlight && (action == MenuAction::Left || action == MenuAction::Right))
+        if (action == MenuAction::Up || action == MenuAction::Down) {
+            const int delta = action == MenuAction::Down ? 1 : -1;
+            lobby.title_choice = static_cast<TitleChoice>((static_cast<int>(lobby.title_choice) + delta + 6) % 6);
+        }
+        if (lobby.title_choice == TitleChoice::Local && (action == MenuAction::Left || action == MenuAction::Right))
             lobby.mode = lobby.mode == Mode::OneVsOne ? Mode::TwoVsTwo : Mode::OneVsOne;
-        if (action == MenuAction::Confirm || (action == MenuAction::Start && !lobby.cpu_highlight)) {
+        if ((action == MenuAction::Confirm && (lobby.title_choice == TitleChoice::Local || lobby.title_choice == TitleChoice::Cpu)) ||
+            (action == MenuAction::Start && lobby.title_choice == TitleChoice::Local)) {
             lobby.title = false;
-            if (lobby.cpu_highlight) {
+            if (lobby.title_choice == TitleChoice::Cpu) {
                 lobby.cpu_setup.emplace();
                 lobby.seats[0].input = input;
             }

@@ -161,18 +161,53 @@ TEST_F(VirtualController, DesktopIgnoresHold)
 
 TEST_F(VirtualController, SouthConfirmsTheHighlightedTitleChoice)
 {
-    for (bool cpu : {false, true}) {
-        GameLayer game;
+    for (const auto ratio : {AspectRatio::FourByThree, AspectRatio::SixteenByNine})
+    for (int choice = 0; choice < 6; ++choice) {
+        GameLayer game({}, ratio);
         for (auto e : events) game.on_input(e);
         sink = [&](LocalInputEvent e) { game.on_input(e); };
-        if (cpu) tap(0, SDL_CONTROLLER_BUTTON_DPAD_DOWN);
-        ASSERT_EQ(game.setup_frame()->cpu_highlight, cpu);
+        for (int i = 0; i < choice; ++i) tap(0, SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+        ASSERT_EQ(game.setup_frame()->title_choice, static_cast<TitleChoice>(choice));
         tap(0, SDL_CONTROLLER_BUTTON_A);
         ASSERT_TRUE(game.setup_frame());
-        EXPECT_FALSE(game.setup_frame()->title);
-        EXPECT_EQ(game.setup_frame()->cpu_setup.has_value(), cpu);
-        if (cpu) EXPECT_EQ(game.setup_frame()->cpu_setup->stage, CpuStage::Format);
+        EXPECT_EQ(game.setup_frame()->title, choice == 5);
+        if (choice == 5) {
+            EXPECT_TRUE(game.quit_requested());
+        } else if (choice >= 2) {
+            ASSERT_TRUE(game.setup_frame()->profiles);
+            EXPECT_EQ(game.setup_frame()->profiles->page, choice == 2 ? ProfilePage::Create : choice == 3 ? ProfilePage::Picker : ProfilePage::Leaderboard);
+            if (choice == 4) {
+                tap(0, SDL_CONTROLLER_BUTTON_B);
+                EXPECT_TRUE(game.setup_frame()->title);
+                EXPECT_EQ(game.setup_frame()->title_choice, TitleChoice::Leaderboard);
+            }
+        } else {
+            EXPECT_EQ(game.setup_frame()->cpu_setup.has_value(), choice == 1);
+            if (choice == 1) EXPECT_EQ(game.setup_frame()->cpu_setup->stage, CpuStage::Format);
+        }
     }
+}
+
+TEST_F(VirtualController, TitleEditorControllerHintsMatchRealButtons)
+{
+    const auto dir = std::filesystem::temp_directory_path() / ("speedball-editor-" + std::to_string(pads[0].id));
+    ASSERT_TRUE(std::filesystem::create_directory(dir));
+    struct Cleanup { std::filesystem::path path; ~Cleanup() { std::filesystem::remove_all(path); } } cleanup{dir};
+    GameLayer game({}, AspectRatio::FourByThree, dir);
+    for (auto event : events) game.on_input(event);
+    sink = [&](LocalInputEvent event) { game.on_input(event); };
+    tap(0, SDL_CONTROLLER_BUTTON_DPAD_DOWN); tap(0, SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+    tap(0, SDL_CONTROLLER_BUTTON_A);
+    ASSERT_TRUE(game.setup_frame()->profiles);
+    tap(0, SDL_CONTROLLER_BUTTON_DPAD_RIGHT); tap(0, SDL_CONTROLLER_BUTTON_A);
+    EXPECT_EQ(game.setup_frame()->profiles->draft, "B");
+    tap(0, SDL_CONTROLLER_BUTTON_DPAD_UP); EXPECT_TRUE(game.setup_frame()->profiles->draft.empty());
+    tap(0, SDL_CONTROLLER_BUTTON_A); tap(0, SDL_CONTROLLER_BUTTON_START);
+    EXPECT_EQ(game.setup_frame()->playing_as, "Playing as: B");
+    tap(0, SDL_CONTROLLER_BUTTON_A); ASSERT_TRUE(game.setup_frame()->profiles);
+    tap(0, SDL_CONTROLLER_BUTTON_B);
+    EXPECT_TRUE(game.setup_frame()->title);
+    EXPECT_EQ(game.setup_frame()->playing_as, "Playing as: B");
 }
 
 TEST_F(VirtualController, IdenticalPadsReportDistinctIdsAndRawActivity)

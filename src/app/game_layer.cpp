@@ -96,6 +96,8 @@ std::optional<SetupFrame> GameLayer::setup_frame() const
     if (lineup_) return {};
     auto frame = make_setup_frame(lobby_, pack_);
     frame.profiles = profile_panel_;
+    if (title_profile_) if (const auto* profile = profiles_.find(title_profile_->second))
+        frame.playing_as = "Playing as: " + profile_name_window(profile->name, 0, std::numeric_limits<std::size_t>::max()).text;
     if (profile_panel_) frame.title = false;
     for (std::size_t i = 0; i < lobby_.seats.size(); ++i) {
         frame.player_labels[i] = "Player " + std::to_string(i + 1);
@@ -142,6 +144,17 @@ std::optional<ControllerSettingsFrame> GameLayer::controller_settings_frame() co
     return controller_settings_.frame(controller_slots(), lineup_.has_value());
 }
 
+void GameLayer::apply_title_profile(InputId input)
+{
+    if (!title_profile_ || title_profile_->first != input || !profiles_.find(title_profile_->second)) return;
+    auto seat = std::ranges::find(lobby_.seats, std::optional{input}, &LobbySeat::input);
+    if (seat == lobby_.seats.end()) return;
+    if (std::ranges::any_of(lobby_.seats, [&](const LobbySeat& other) {
+        return &other != &*seat && other.input && other.profile == title_profile_->second;
+    })) return;
+    seat->profile = title_profile_->second;
+}
+
 bool GameLayer::handle_profiles(const LocalInputEvent& event)
 {
     using Button = LocalButton;
@@ -152,7 +165,21 @@ bool GameLayer::handle_profiles(const LocalInputEvent& event)
     }
     if (!event.pressed) return profile_panel_.has_value();
     if (!profile_panel_) {
-        if (lobby_.title && event.button == Button::Power) {
+        const bool valid_input = event.input.kind != InputKind::Keyboard || (event.input.instance >= 0 && event.input.instance <= 1);
+        if (lobby_.title && event.button == Button::Confirm && valid_input &&
+            (lobby_.title_choice == TitleChoice::CreateProfile || lobby_.title_choice == TitleChoice::SelectProfile)) {
+            profile_owner_ = event.input;
+            profile_panel_ = ProfilePanel{};
+            auto& panel = *profile_panel_;
+            panel.owner = event.input;
+            panel.origin = lobby_.title_choice == TitleChoice::CreateProfile ? ProfileOrigin::TitleCreate : ProfileOrigin::TitleSelect;
+            panel.page = panel.origin == ProfileOrigin::TitleCreate ? ProfilePage::Create : ProfilePage::Picker;
+            panel.rows = profiles_.ranked();
+            panel.message = profiles_.available() ? profile_notice_ : "PROFILE STORAGE UNAVAILABLE";
+            return true;
+        }
+        if (lobby_.title && (event.button == Button::Power ||
+            (event.button == Button::Confirm && valid_input && lobby_.title_choice == TitleChoice::Leaderboard))) {
             profile_panel_ = ProfilePanel{};
             profile_panel_->page = ProfilePage::Leaderboard;
             profile_panel_->rows = profiles_.ranked();
@@ -183,7 +210,7 @@ bool GameLayer::handle_profiles(const LocalInputEvent& event)
         return true;
     }
     if (profile_owner_ != event.input) return true;
-    auto& seat = lobby_.seats[panel.player - 1];
+    auto* seat = panel.origin == ProfileOrigin::Seat ? &lobby_.seats[panel.player - 1] : nullptr;
     if (panel.page == ProfilePage::Create) {
         constexpr std::string_view glyphs = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 ";
         if (event.button == Button::Left || event.button == Button::Right) {
@@ -192,14 +219,15 @@ bool GameLayer::handle_profiles(const LocalInputEvent& event)
             panel.glyph = glyphs[index];
         } else if (event.button == Button::Confirm) panel.draft += panel.glyph;
         else if (event.button == Button::Up && !panel.draft.empty()) panel.draft.pop_back();
-        else if (event.button == Button::Back) { panel.page = ProfilePage::Picker; panel.message.clear(); }
+        else if (event.button == Button::Back) { if (panel.origin == ProfileOrigin::TitleCreate) { profile_panel_.reset(); profile_owner_.reset(); } else { panel.page = ProfilePage::Picker; panel.message.clear(); } }
         else if (event.button == Button::Start) {
             const auto first = panel.draft.find_first_not_of(' ');
             if (first == std::string::npos) panel.message = "NAME REQUIRED";
             else {
                 const auto last = panel.draft.find_last_not_of(' ');
                 if (auto id = profiles_.create(panel.draft.substr(first, last - first + 1))) {
-                    seat.profile = *id; profile_panel_.reset(); profile_owner_.reset();
+                    if (seat) seat->profile = *id; else title_profile_ = std::pair{event.input, *id};
+                    profile_panel_.reset(); profile_owner_.reset();
                 } else panel.message = "COULD NOT SAVE PROFILE";
             }
         }
@@ -207,16 +235,16 @@ bool GameLayer::handle_profiles(const LocalInputEvent& event)
     }
     if (event.button == Button::Back) { profile_panel_.reset(); profile_owner_.reset(); }
     else if (event.button == Button::Up && panel.cursor > 0) { --panel.cursor; panel.name_offset = 0; }
-    else if (event.button == Button::Down && panel.cursor + 1 < panel.rows.size() + 2) { ++panel.cursor; panel.name_offset = 0; }
+    else if (event.button == Button::Down && panel.cursor + 1 < panel.rows.size() + panel.first_saved()) { ++panel.cursor; panel.name_offset = 0; }
     else if (event.button == Button::Left && panel.name_offset > 0) --panel.name_offset;
-    else if (event.button == Button::Right && panel.cursor >= 2 && profile_name_window(panel.rows[panel.cursor - 2].name, panel.name_offset, 50).more) ++panel.name_offset;
+    else if (event.button == Button::Right && panel.cursor >= panel.first_saved() && profile_name_window(panel.rows[panel.cursor - panel.first_saved()].name, panel.name_offset, 50).more) ++panel.name_offset;
     else if (event.button == Button::Confirm) {
-        if (panel.cursor == 1) { panel.page = ProfilePage::Create; panel.draft.clear(); panel.message.clear(); panel.glyph = 'A'; }
+        if (panel.cursor == panel.first_saved() - 1) { panel.page = ProfilePage::Create; panel.draft.clear(); panel.message.clear(); panel.glyph = 'A'; }
         else {
-            const std::optional<ProfileId> id = panel.cursor == 0 ? std::nullopt : std::optional{panel.rows[panel.cursor - 2].id};
-            const bool occupied = id && std::ranges::any_of(lobby_.seats, [&](const LobbySeat& other) { return &other != &seat && other.input && other.profile == id; });
+            const std::optional<ProfileId> id = seat && panel.cursor == 0 ? std::nullopt : std::optional{panel.rows[panel.cursor - panel.first_saved()].id};
+            const bool occupied = id && std::ranges::any_of(lobby_.seats, [&](const LobbySeat& other) { return &other != seat && other.input && other.profile == id; });
             if (occupied) panel.message = "PROFILE IN USE";
-            else { seat.profile = id; profile_panel_.reset(); profile_owner_.reset(); }
+            else { if (seat) seat->profile = id; else title_profile_ = std::pair{event.input, *id}; profile_panel_.reset(); profile_owner_.reset(); }
         }
     }
     return true;
@@ -301,6 +329,7 @@ bool GameLayer::consume_cpu_input(const LocalInputEvent& event, bool fresh_press
 void GameLayer::on_input(LocalInputEvent event, const std::function<void()>& toggle_display)
 {
     using Button = LocalButton;
+    if (event.button == Button::Disconnected && title_profile_ && title_profile_->first == event.input) title_profile_.reset();
     const bool fresh_press = controller_settings_.observe(event);
     if (consume_cpu_input(event, fresh_press)) return;
     if (controller_settings_.is_open() && event.button != Button::Disconnected) {
@@ -317,6 +346,12 @@ void GameLayer::on_input(LocalInputEvent event, const std::function<void()>& tog
         return;
     }
     if (handle_profiles(event)) return;
+    if (!lineup_ && lobby_.title && lobby_.title_choice == TitleChoice::Quit &&
+        event.pressed && event.button == Button::Confirm &&
+        (event.input.kind != InputKind::Keyboard || (event.input.instance >= 0 && event.input.instance <= 1))) {
+        quit_requested_ = true;
+        return;
+    }
     if (!lineup_) {
         if (!event.pressed) return;
         if (lobby_.title && event.button == Button::Back) {
@@ -338,6 +373,7 @@ void GameLayer::on_input(LocalInputEvent event, const std::function<void()>& tog
         }
         const bool was_title = lobby_.title;
         if (action) {
+            const bool had_seat = std::ranges::find(lobby_.seats, std::optional{event.input}, &LobbySeat::input) != lobby_.seats.end();
             if (auto selected = handle_menu(lobby_, event.input, *action, pack_)) {
                 if (lobby_.cpu_setup && selected->mode == Mode::OneVsOne) {
                     lineup_ = selected;
@@ -350,6 +386,7 @@ void GameLayer::on_input(LocalInputEvent event, const std::function<void()>& tog
                     reveal_remaining_ = 1.f;
                 }
             }
+            if (*action == MenuAction::Confirm && !had_seat) apply_title_profile(event.input);
             if (!lobby_.winner) pending_.reset();
         }
         if (!was_title && lobby_.title) { title_elapsed_ms_ = 0; profile_panel_.reset(); profile_owner_.reset(); }

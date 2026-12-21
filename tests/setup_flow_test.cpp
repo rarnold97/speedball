@@ -1,6 +1,8 @@
 #include "app/game_layer.hpp"
 
 #include <gtest/gtest.h>
+#define SDL_MAIN_HANDLED
+#include <SDL.h>
 
 #include <fstream>
 
@@ -34,6 +36,49 @@ void start_crouch_test_match(GameLayer& game, InputId other)
     press(other, LocalButton::Confirm);
     press(keys, LocalButton::Start);
     ASSERT_NO_FATAL_FAILURE(start_play(game, {keys, other}));
+}
+
+TEST(ProfileFlow, QuitRequestsShutdownOnlyOnTitleConfirm)
+{
+    for (const auto ratio : {AspectRatio::FourByThree, AspectRatio::SixteenByNine})
+    for (const auto input : {keys, pad(42)}) {
+        GameLayer game({}, ratio);
+        const auto send = [&](LocalButton button) { game.on_input({input, button}); };
+        send(LocalButton::Up);
+        EXPECT_EQ(game.setup_frame()->title_choice, TitleChoice::Quit);
+        EXPECT_FALSE(game.quit_requested());
+        send(LocalButton::Power);
+        ASSERT_TRUE(game.setup_frame()->profiles);
+        send(LocalButton::Confirm);
+        EXPECT_FALSE(game.quit_requested());
+        send(LocalButton::Back);
+        send(LocalButton::Down);
+        EXPECT_EQ(game.setup_frame()->title_choice, TitleChoice::Local);
+        send(LocalButton::Up); send(LocalButton::Confirm);
+        EXPECT_TRUE(game.quit_requested());
+        EXPECT_TRUE(game.setup_frame()->title);
+    }
+}
+
+TEST(ProfileFlow, TitleLeaderboardChoiceWrapsAndBackPreservesFocus)
+{
+    for (const auto ratio : {AspectRatio::FourByThree, AspectRatio::SixteenByNine})
+    for (const auto input : {keys, pad(42)}) {
+        GameLayer game({}, ratio);
+        int toggles = 0;
+        const auto send = [&](LocalButton button) { game.on_input({input, button}, [&] { ++toggles; }); };
+        send(LocalButton::Up); send(LocalButton::Up);
+        EXPECT_EQ(game.setup_frame()->title_choice, TitleChoice::Leaderboard);
+        send(LocalButton::Confirm);
+        ASSERT_TRUE(game.setup_frame()->profiles);
+        EXPECT_EQ(game.setup_frame()->profiles->page, ProfilePage::Leaderboard);
+        send(LocalButton::Back);
+        EXPECT_TRUE(game.setup_frame()->title);
+        EXPECT_EQ(game.setup_frame()->title_choice, TitleChoice::Leaderboard);
+        EXPECT_EQ(toggles, 0);
+        send(LocalButton::Down); send(LocalButton::Down);
+        EXPECT_EQ(game.setup_frame()->title_choice, TitleChoice::Local);
+    }
 }
 
 TEST(ProfileFlow, TitleLeaderboardAndBack)
@@ -303,6 +348,183 @@ protected:
     void TearDown() override { std::filesystem::remove_all(dir); }
 };
 
+TEST_F(ProfileResults, TitleCreateDirectAndLocalOwnerJoinsSecond) {
+    GameLayer game({}, AspectRatio::FourByThree, dir);
+    const auto send = [&](LocalButton b) { game.on_input({keys, b}); };
+    send(LocalButton::Down); send(LocalButton::Down); send(LocalButton::Confirm);
+    ASSERT_TRUE(game.setup_frame()->profiles);
+    ASSERT_EQ(game.setup_frame()->profiles->page, ProfilePage::Create);
+    game.on_input({pad(42), LocalButton::Confirm});
+    EXPECT_TRUE(game.setup_frame()->profiles->draft.empty());
+    send(LocalButton::Confirm); send(LocalButton::Start);
+    ASSERT_TRUE(game.setup_frame()->title);
+    EXPECT_FALSE(game.setup_frame()->profiles);
+    EXPECT_EQ(game.setup_frame()->playing_as, "Playing as: A");
+    const auto rows = ProfileBook(dir / "profiles.json").ranked();
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_EQ(rows.front().name, "A"); EXPECT_EQ(rows.front().wins, 0u);
+    send(LocalButton::Up); send(LocalButton::Up); send(LocalButton::Confirm);
+    game.on_input({pad(42), LocalButton::Confirm}); send(LocalButton::Confirm);
+    EXPECT_EQ(game.setup_frame()->player_labels[0], "Player 1");
+    EXPECT_EQ(game.setup_frame()->player_labels[1], "A");
+}
+
+TEST_F(ProfileResults, TitlePickerOrderAndReuse) {
+    GameLayer game({}, AspectRatio::FourByThree, dir);
+    const auto send = [&](LocalButton b) { game.on_input({keys, b}); };
+    send(LocalButton::Up); send(LocalButton::Up); send(LocalButton::Up); send(LocalButton::Confirm);
+    ASSERT_TRUE(game.setup_frame()->profiles);
+    EXPECT_EQ(profile_lines(*game.setup_frame()->profiles).at(1).text, "> Create new profile");
+    send(LocalButton::Confirm); send(LocalButton::Back); send(LocalButton::Confirm);
+    send(LocalButton::Confirm); send(LocalButton::Start);
+    ASSERT_EQ(game.setup_frame()->playing_as, "Playing as: A");
+    send(LocalButton::Confirm); send(LocalButton::Down); send(LocalButton::Confirm);
+    EXPECT_EQ(game.setup_frame()->playing_as, "Playing as: A");
+    EXPECT_EQ(ProfileBook(dir / "profiles.json").ranked().size(), 1u);
+}
+
+TEST_F(ProfileResults, TitleSelectionScrollAndDisconnect) {
+    ProfileBook book(dir / "profiles.json");
+    for (int i = 0; i < 13; ++i) ASSERT_TRUE(book.create("Name" + std::to_string(i)));
+    const auto id = book.create(std::string(60, 'Z'));
+    ASSERT_TRUE(id);
+    GameLayer game({}, AspectRatio::FourByThree, dir);
+    const auto send = [&](LocalButton b) { game.on_input({keys, b}); };
+    send(LocalButton::Up); send(LocalButton::Up); send(LocalButton::Up); send(LocalButton::Confirm);
+    for (int i = 0; i < 14; ++i) send(LocalButton::Down);
+    ASSERT_TRUE(game.setup_frame()->profiles);
+    EXPECT_EQ(game.setup_frame()->profiles->rows.back().id, *id);
+    send(LocalButton::Right);
+    EXPECT_EQ(game.setup_frame()->profiles->name_offset, 1u);
+    send(LocalButton::Confirm);
+    EXPECT_EQ(game.setup_frame()->playing_as, "Playing as: " + std::string(60, 'Z'));
+    game.on_input({keys, LocalButton::Disconnected});
+    EXPECT_TRUE(game.setup_frame()->playing_as.empty());
+}
+
+TEST_F(ProfileResults, TitleProfileAppliedToCpuHuman) {
+    ProfileBook book(dir / "profiles.json");
+    ASSERT_TRUE(book.create("Human"));
+    GameLayer game({}, AspectRatio::FourByThree, dir);
+    const auto send = [&](LocalButton b) { game.on_input({keys, b}); };
+    send(LocalButton::Up); send(LocalButton::Up); send(LocalButton::Up); send(LocalButton::Confirm); send(LocalButton::Down); send(LocalButton::Confirm);
+    send(LocalButton::Up); send(LocalButton::Up); send(LocalButton::Confirm); send(LocalButton::Confirm);
+    EXPECT_EQ(game.setup_frame()->player_labels[0], "Human");
+}
+
+TEST_F(ProfileResults, TitleSaveFailureAndCancelPreserveSelection)
+{
+    const auto file = dir / "profiles.json";
+    ProfileBook book(file); ASSERT_TRUE(book.create("Saved"));
+    GameLayer game({}, AspectRatio::FourByThree, dir);
+    const auto send = [&](LocalButton b) { game.on_input({keys, b}); };
+    send(LocalButton::Up); send(LocalButton::Up); send(LocalButton::Up); send(LocalButton::Confirm); send(LocalButton::Down); send(LocalButton::Confirm);
+    ASSERT_EQ(game.setup_frame()->playing_as, "Playing as: Saved");
+    send(LocalButton::Up); send(LocalButton::Confirm);
+    ASSERT_EQ(game.setup_frame()->profiles->page, ProfilePage::Create);
+    send(LocalButton::Start);
+    ASSERT_EQ(game.setup_frame()->profiles->message, "NAME REQUIRED");
+    send(LocalButton::Confirm);
+    { std::ofstream changed(file, std::ios::binary | std::ios::app); changed << ' '; }
+    send(LocalButton::Start);
+    ASSERT_TRUE(game.setup_frame()->profiles);
+    EXPECT_EQ(game.setup_frame()->profiles->message, "COULD NOT SAVE PROFILE");
+    send(LocalButton::Back);
+    EXPECT_TRUE(game.setup_frame()->title);
+    EXPECT_EQ(game.setup_frame()->playing_as, "Playing as: Saved");
+    EXPECT_EQ(game.setup_frame()->title_choice, TitleChoice::CreateProfile);
+}
+
+TEST_F(ProfileResults, TitleProfileNotDuplicatedWhenGuestClaimsItFirst)
+{
+    ProfileBook book(dir / "profiles.json"); ASSERT_TRUE(book.create("Saved"));
+    GameLayer game({}, AspectRatio::FourByThree, dir);
+    const InputId guest{InputKind::Keyboard, 1};
+    const auto send = [&](InputId id, LocalButton b) { game.on_input({id, b}); };
+    send(keys, LocalButton::Up); send(keys, LocalButton::Up); send(keys, LocalButton::Up); send(keys, LocalButton::Confirm); send(keys, LocalButton::Down); send(keys, LocalButton::Confirm);
+    send(keys, LocalButton::Down); send(keys, LocalButton::Down); send(keys, LocalButton::Down); send(keys, LocalButton::Confirm);
+    send(guest, LocalButton::Confirm);
+    send(guest, LocalButton::Down); send(guest, LocalButton::Down); send(guest, LocalButton::Down); send(guest, LocalButton::Confirm);
+    ASSERT_EQ(game.setup_frame()->player_labels[0], "Saved");
+    send(keys, LocalButton::Confirm);
+    EXPECT_EQ(game.setup_frame()->player_labels[1], "Player 2");
+}
+
+TEST_F(ProfileResults, TitleProfileCpuSecondHumanGuestOverrideSurvivesReclaim)
+{
+    ProfileBook book(dir / "profiles.json"); ASSERT_TRUE(book.create("Human"));
+    GameLayer game({}, AspectRatio::FourByThree, dir);
+    const InputId other{InputKind::Keyboard, 1}, replacement{InputKind::Controller, 42};
+    const auto send = [&](InputId id, LocalButton b) { game.on_input({id, b}); };
+    send(keys, LocalButton::Up); send(keys, LocalButton::Up); send(keys, LocalButton::Up); send(keys, LocalButton::Confirm); send(keys, LocalButton::Down); send(keys, LocalButton::Confirm);
+    send(other, LocalButton::Up); send(other, LocalButton::Up); send(other, LocalButton::Confirm);
+    send(other, LocalButton::Right); send(other, LocalButton::Confirm);
+    ASSERT_EQ(game.setup_frame()->cpu_setup->stage, CpuStage::Humans);
+    send(keys, LocalButton::Confirm);
+    ASSERT_EQ(game.setup_frame()->player_labels[1], "Human");
+    send(keys, LocalButton::Power); ASSERT_TRUE(game.setup_frame()->profiles);
+    send(keys, LocalButton::Confirm);
+    ASSERT_EQ(game.setup_frame()->player_labels[1], "Player 2");
+    send(keys, LocalButton::Confirm);
+    send(keys, LocalButton::Disconnected);
+    ASSERT_EQ(game.setup_frame()->missing_player, 2);
+    send(replacement, LocalButton::ControllerConnected); send(replacement, LocalButton::Confirm);
+    EXPECT_EQ(game.setup_frame()->missing_player, 0);
+    EXPECT_EQ(game.setup_frame()->player_labels[1], "Player 2");
+}
+
+TEST_F(ProfileResults, TitleFirstRankedLongNameUsesDisplayedIdAtBothRatios)
+{
+    ProfileBook book(dir / "profiles.json");
+    const std::string name = std::string(60, 'L') + "END";
+    const auto id = book.create(name); ASSERT_TRUE(id);
+    ASSERT_TRUE(book.create("Another"));
+    ASSERT_TRUE(book.record(Side::Left, std::array{Participation{*id, Side::Left, Character::Kurt}}));
+    for (auto ratio : {AspectRatio::FourByThree, AspectRatio::SixteenByNine}) {
+        GameLayer game({}, ratio, dir);
+        const auto send = [&](LocalButton b) { game.on_input({keys, b}); };
+        send(LocalButton::Up); send(LocalButton::Up); send(LocalButton::Up); send(LocalButton::Confirm);
+        auto panel = *game.setup_frame()->profiles;
+        ASSERT_EQ(panel.cursor, 0u);
+        EXPECT_EQ(profile_lines(panel).at(1).text, "> Create new profile");
+        send(LocalButton::Down); panel = *game.setup_frame()->profiles;
+        ASSERT_EQ(panel.rows.front().id, *id);
+        EXPECT_NE(profile_lines(panel).at(2).text.find("ID:" + std::to_string(*id)), std::string::npos);
+        send(LocalButton::Right);
+        EXPECT_EQ(game.setup_frame()->profiles->name_offset, 1u);
+        send(LocalButton::Confirm);
+        EXPECT_EQ(game.setup_frame()->playing_as, "Playing as: " + name);
+        send(LocalButton::Down); send(LocalButton::Down); send(LocalButton::Down); send(LocalButton::Confirm); send(LocalButton::Confirm);
+        EXPECT_EQ(game.setup_frame()->player_labels[0], name);
+    }
+    EXPECT_EQ(ProfileBook(dir / "profiles.json").ranked().size(), 2u);
+}
+
+TEST_F(ProfileResults, TitleEditorKeyboardHintsMatchRealKeys)
+{
+    struct Keys { SDL_Keycode down, right, up, add, save, cancel; };
+    for (const auto keys_for_owner : {Keys{SDLK_s, SDLK_d, SDLK_w, SDLK_SPACE, SDLK_e, SDLK_q},
+                                      Keys{SDLK_DOWN, SDLK_RIGHT, SDLK_UP, SDLK_RETURN, SDLK_RSHIFT, SDLK_BACKSPACE}}) {
+        GameLayer game({}, AspectRatio::FourByThree, dir);
+        LocalInput input;
+        const auto press = [&](SDL_Keycode key) {
+            SDL_Event event{}; event.type = SDL_KEYDOWN; event.key.keysym.sym = key;
+            input.dispatch(event, [&](LocalInputEvent e) { game.on_input(e); });
+        };
+        press(keys_for_owner.down); press(keys_for_owner.down); press(keys_for_owner.add);
+        ASSERT_TRUE(game.setup_frame()->profiles);
+        press(keys_for_owner.right); press(keys_for_owner.add);
+        EXPECT_EQ(game.setup_frame()->profiles->draft, "B");
+        press(keys_for_owner.up); EXPECT_TRUE(game.setup_frame()->profiles->draft.empty());
+        press(keys_for_owner.add); press(keys_for_owner.save);
+        EXPECT_EQ(game.setup_frame()->playing_as, "Playing as: B");
+        press(keys_for_owner.add); ASSERT_TRUE(game.setup_frame()->profiles);
+        press(keys_for_owner.cancel);
+        EXPECT_TRUE(game.setup_frame()->title);
+        EXPECT_EQ(game.setup_frame()->playing_as, "Playing as: B");
+    }
+}
+
 void check_solo_policy(const std::filesystem::path& file, std::optional<Side> ai, Side winner, unsigned wins, unsigned losses)
 {
     ProfileBook book(file);
@@ -463,6 +685,40 @@ void score_open_goal(GameLayer& game, int goal)
         ASSERT_TRUE(game.frame().kickoff_countdown);
         for (int i = 0; i < 3; ++i) game.OnUpdate(1.f);
     }
+}
+
+TEST_F(ProfileResults, TitleSelectedProfileGuestJoinsFirstAndWinsAreRecorded)
+{
+    const auto file = dir / "profiles.json";
+    ProfileBook book(file);
+    const auto id = book.create("Winner"); ASSERT_TRUE(id);
+    const auto other_id = book.create("Other"); ASSERT_TRUE(other_id);
+    GameLayer game({}, AspectRatio::FourByThree, dir);
+    const InputId guest{InputKind::Keyboard, 1};
+    const auto press = [&](InputId input, LocalButton button) { game.on_input({input, button}); };
+    press(keys, LocalButton::Up); press(keys, LocalButton::Up); press(keys, LocalButton::Up); press(keys, LocalButton::Confirm);
+    press(keys, LocalButton::Down); press(keys, LocalButton::Down); press(keys, LocalButton::Confirm);
+    ASSERT_EQ(game.setup_frame()->playing_as, "Playing as: Winner");
+    press(keys, LocalButton::Down); press(keys, LocalButton::Down); press(keys, LocalButton::Down); press(keys, LocalButton::Confirm);
+    press(guest, LocalButton::Confirm);
+    ASSERT_EQ(game.setup_frame()->player_labels[0], "Player 1");
+    press(guest, LocalButton::Right); press(guest, LocalButton::Confirm); press(guest, LocalButton::Confirm);
+    press(keys, LocalButton::Confirm);
+    ASSERT_EQ(game.setup_frame()->player_labels[1], "Winner");
+    press(keys, LocalButton::Confirm); press(keys, LocalButton::Confirm);
+    press(keys, LocalButton::Start); press(keys, LocalButton::Right); press(guest, LocalButton::Right);
+    ASSERT_NO_FATAL_FAILURE(start_play(game, {keys, guest}));
+    ASSERT_EQ(game.frame().map, arena::MapId::Open);
+    for (int goal = 1; goal <= 3; ++goal) ASSERT_NO_FATAL_FAILURE(score_open_goal(game, goal));
+    const auto rows = ProfileBook(file).ranked();
+    ASSERT_EQ(rows.size(), 2u);
+    const auto winner = std::ranges::find(rows, *id, &Profile::id);
+    const auto other = std::ranges::find(rows, *other_id, &Profile::id);
+    ASSERT_NE(winner, rows.end()); ASSERT_NE(other, rows.end());
+    EXPECT_EQ(winner->wins, 1u); EXPECT_EQ(winner->losses, 0u);
+    for (std::size_t i = 0; i < winner->by_character.size(); ++i)
+        EXPECT_EQ(winner->by_character[i], i == static_cast<std::size_t>(Character::Layne) ? 1u : 0u);
+    EXPECT_EQ(other->wins, 0u); EXPECT_EQ(other->losses, 0u);
 }
 
 TEST_F(ProfileResults, AbandonedMatchDoesNotCount)

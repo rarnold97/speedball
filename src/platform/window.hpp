@@ -54,6 +54,7 @@ void check_window_icon(const std::filesystem::path& icon_path);
 int run_game(Hazel::Layer& layer, Size window_size, const std::filesystem::path& icon_path,
              const std::function<bool(SDL_Renderer&, Size)>& draw,
              const std::function<void()>& release, const WindowInputSink& input = {},
-             const std::function<Size()>& preferred_size = {}, bool retropie = false);
+             const std::function<Size()>& preferred_size = {}, bool retropie = false,
+             const std::function<bool()>& quit_requested = {});
 
 }

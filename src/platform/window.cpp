@@ -102,7 +102,7 @@ void check_window_icon(const std::filesystem::path& icon_path)
 int run_game(Hazel::Layer& layer, Size window_size, const std::filesystem::path& icon_path,
              const std::function<bool(SDL_Renderer&, Size)>& draw,
              const std::function<void()>& release, const WindowInputSink& input,
-             const std::function<Size()>& preferred_size, bool retropie)
+             const std::function<Size()>& preferred_size, bool retropie, const std::function<bool()>& quit_requested)
 {
     SDL_SetMainReady();
 #ifdef __linux__
@@ -158,6 +158,12 @@ int run_game(Hazel::Layer& layer, Size window_size, const std::filesystem::path&
             }
             if (retropie) shortcut.observe(event, SDL_GetTicks64());
             devices.dispatch(event, dispatch);
+            if (quit_requested && quit_requested()) {
+                Hazel::WindowCloseEvent close;
+                layer.OnEvent(close);
+                running = false;
+                break;
+            }
             if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
                 FocusLost lost;
                 layer.OnEvent(lost);

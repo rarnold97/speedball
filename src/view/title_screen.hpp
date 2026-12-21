@@ -1,6 +1,6 @@
 #pragma once
 
-#include "match/match.hpp"
+#include "app/lobby.hpp"
 #include "platform/window.hpp"
 #include "view/png_image.hpp"
 
@@ -18,7 +18,7 @@ class TitleScreen {
 public:
     TitleScreen(SDL_Renderer& renderer, const std::filesystem::path& root, const DlcPack* pack = nullptr);
     ~TitleScreen();
-    void draw(Rect viewport, double elapsed_ms, Mode mode, bool borderless, bool cpu_highlight = false);
+    void draw(Rect viewport, double elapsed_ms, Mode mode, bool borderless, TitleChoice choice = TitleChoice::Local, std::string_view playing_as = {});
 
 private:
     struct Impl;

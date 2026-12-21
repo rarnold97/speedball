@@ -76,18 +76,32 @@ std::vector<ProfileLine> profile_lines(const ProfilePanel& panel)
         lines.push_back({6, y, 1, std::move(text)});
         y += 7;
     };
-    add(panel.page == ProfilePage::Leaderboard ? "LEADERBOARD" : "PLAYER " + std::to_string(panel.player) + " PROFILE");
+    add(panel.page == ProfilePage::Leaderboard ? "LEADERBOARD" : panel.origin == ProfileOrigin::Seat ? "PLAYER " + std::to_string(panel.player) + " PROFILE" : "PROFILE");
     if (panel.page == ProfilePage::Create) {
         constexpr std::size_t draft_width = 71;
         add("NAME: " + panel.draft.substr(panel.draft.size() > draft_width ? panel.draft.size() - draft_width : 0));
         add(std::string("CHARACTER: ") + (panel.glyph == ' ' ? "SPACE" : std::string(1, panel.glyph)));
-        add("LEFT/RIGHT: LETTER   CONFIRM: ADD   UP: DELETE");
-        add("START: SAVE   BACK: CANCEL");
+        if (panel.origin != ProfileOrigin::Seat && panel.owner) {
+            if (panel.owner->kind == InputKind::Controller) {
+                add("D-PAD: LETTER  A: ADD  UP: DELETE");
+                add("START: SAVE  B: CANCEL");
+            } else if (panel.owner->instance == 0) {
+                add("A/D: LETTER  SPACE: ADD  W: DELETE");
+                add("E: SAVE  Q: CANCEL");
+            } else {
+                add("LEFT/RIGHT: LETTER  ENTER: ADD  UP: DELETE");
+                add("RSHIFT: SAVE  BACKSPACE: CANCEL");
+            }
+        } else {
+            add("LEFT/RIGHT: LETTER   CONFIRM: ADD   UP: DELETE");
+            add("START: SAVE   BACK: CANCEL");
+        }
     } else if (panel.page == ProfilePage::Picker) {
-        const auto count = panel.rows.size() + 2;
+        const auto first = panel.first_saved();
+        const auto count = panel.rows.size() + first;
         const auto start = panel.cursor > 12 ? panel.cursor - 12 : 0;
         for (auto i = start; i < std::min(count, start + 13); ++i) {
-            std::string label = i == 0 ? "GUEST" : i == 1 ? "CREATE PROFILE" : profile_name_window(panel.rows[i-2].name, i == panel.cursor ? panel.name_offset : 0, 50).text + " ID:" + std::to_string(panel.rows[i-2].id);
+            std::string label = first == 2 && i == 0 ? "GUEST" : i == first - 1 ? (first == 2 ? "CREATE PROFILE" : "Create new profile") : profile_name_window(panel.rows[i-first].name, i == panel.cursor ? panel.name_offset : 0, 50).text + " ID:" + std::to_string(panel.rows[i-first].id);
             add(std::string(i == panel.cursor ? "> " : "  ") + label);
         }
         add("CHOICE " + std::to_string(panel.cursor + 1) + "/" + std::to_string(count));
@@ -134,7 +148,7 @@ SetupFrame make_setup_frame(const LobbyState& lobby, const DlcPack* pack)
         "Plagued by stomach pain, he drinks Pennyroyal tea. Mosquitos and his lobito heavy on his mind, Kurt questions whether he is dumb or just happy. He just hopes he can finally find his friends, in his head, even if he thinks he is ugly.",
         "Chris Laments about how the seasons just roll on by, as he waits in solitude, like a stone. After falling through black days, hopes that one more time around, he might get it, in order to defeat the legendary spoonman."};
     SetupFrame frame{};
-    frame.cpu_highlight = lobby.cpu_highlight;
+    frame.title_choice = lobby.title_choice;
     frame.cpu_setup = lobby.cpu_setup;
     frame.rivals = available_rivals(pack);
     frame.solo_map = lobby.seats[0].vote;
