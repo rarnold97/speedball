@@ -15,7 +15,7 @@ TEST(CpuSetup, EntryAndLocks)
         LobbyState lobby;
         auto send = [&](InputId input, MenuAction action) { return handle_menu(lobby, input, action); };
         send(p1, MenuAction::Down);
-        EXPECT_TRUE(lobby.cpu_highlight);
+        EXPECT_EQ(lobby.title_choice, TitleChoice::Cpu);
         send(p1, MenuAction::Confirm);
         ASSERT_TRUE(lobby.cpu_setup);
         auto& state = *lobby.cpu_setup;
@@ -455,7 +455,7 @@ TEST(CpuView, TitleToCountdownWithAcceptedNullAndRejectedPacks)
             auto press = [&](InputId id, LocalButton b) { game.on_input({id, b}); };
             ASSERT_TRUE(game.setup_frame()->title);
             press(p1, LocalButton::Down);
-            EXPECT_TRUE(game.setup_frame()->cpu_highlight);
+            EXPECT_EQ(game.setup_frame()->title_choice, TitleChoice::Cpu);
             press(p1, LocalButton::Confirm);
             ASSERT_EQ(game.setup_frame()->cpu_setup->stage, CpuStage::Format);
             if (coop) press(p1, LocalButton::Right);
@@ -1031,7 +1031,7 @@ TEST(CpuOwner, DisconnectDismissesExitConfirmationAndLocalSetupIsClean)
     ASSERT_NE(game.frame().banner.find("LEAVE THIS MATCH?"), std::string::npos);
     send(replacement, LocalButton::Confirm);
     ASSERT_TRUE(game.setup_frame()->title);
-    ASSERT_FALSE(game.setup_frame()->cpu_highlight);
+    ASSERT_EQ(game.setup_frame()->title_choice, TitleChoice::Local);
     send(replacement, LocalButton::Start);
     ASSERT_TRUE(game.setup_frame());
     EXPECT_FALSE(game.setup_frame()->title);

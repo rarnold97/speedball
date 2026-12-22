@@ -24,7 +24,11 @@ struct SetupCard {
 };
 struct MapMarker { int player; arena::MapId map; Side team; bool locked; };
 enum class ProfilePage { Picker, Create, Leaderboard };
+enum class ProfileOrigin { Seat, TitleCreate, TitleSelect };
 struct ProfilePanel {
+    ProfileOrigin origin{ProfileOrigin::Seat};
+    std::optional<InputId> owner;
+    std::size_t first_saved() const { return origin == ProfileOrigin::Seat ? 2 : 1; }
     ProfilePage page{};
     int player{};
     std::vector<Profile> rows;
@@ -35,7 +39,8 @@ struct ProfilePanel {
 struct SetupFrame {
     std::optional<ProfilePanel> profiles;
     std::array<std::string, 4> player_labels;
-    bool cpu_highlight{};
+    TitleChoice title_choice{TitleChoice::Local};
+    std::string playing_as;
     std::optional<CpuSetup> cpu_setup;
     std::vector<Rival> rivals;
     int missing_player{};

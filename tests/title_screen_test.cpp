@@ -76,7 +76,10 @@ TEST(TitleScreen, InstalledPackTurnsAboveStepsAndFallsBackIfIncomplete)
         for (int y = 0; y < 672; ++y) {
             const int start = y*1280*4;
             const int width = y < 104 ? 960 : 1280;
-            ASSERT_TRUE(std::equal(first.begin()+start, first.begin()+start+width*4, still.rgba.begin()+start));
+            for (int x = 0; x < width; ++x) {
+                if (y >= 12 && y < 128 && x >= 32 && x < 300) continue; // title menu overlay
+                ASSERT_TRUE(std::equal(first.begin()+start+x*4, first.begin()+start+x*4+4, still.rgba.begin()+start+x*4));
+            }
             for (int x = width; x < 1280; ++x) {
                 if (first[start+x*4] != still.rgba[start+x*4]) ++status_pixels;
             }
@@ -119,8 +122,12 @@ TEST(TitleScreen, InstalledPackTurnsAboveStepsAndFallsBackIfIncomplete)
     TitleScreen fallback(*renderer, root, &selected);
     auto original = read_png(base / "frames/title-01.png", 1280, 720);
     original.rgba.resize(bytes);
-    EXPECT_TRUE(capture(unselected, 350) == original.rgba);
-    EXPECT_TRUE(capture(fallback, 350) == original.rgba);
+    for (const auto& image : {capture(unselected, 350), capture(fallback, 350)})
+        for (int y = 0; y < 672; ++y) for (int x = 0; x < 1280; ++x) {
+            if (y >= 12 && y < 128 && x >= 32 && x < 300) continue;
+            const auto offset = (y * 1280 + x) * 4;
+            ASSERT_TRUE(std::equal(image.begin()+offset, image.begin()+offset+4, original.rgba.begin()+offset));
+        }
 }
 
 TEST(TitleScreen, StaticFallbackIsFullSize)
@@ -150,7 +157,11 @@ TEST(TitleScreen, DrawsNativeArtAndBottomPromptInsideFourByThreeBars)
     const auto drawn = read({0,120,1280,art_rows});
     const auto animation = load_title_animation(SPEEDBALL_TEST_TITLE);
     const auto source = read_png(std::filesystem::path(SPEEDBALL_TEST_TITLE) / animation.frames[1].filename, 1280, 720);
-    EXPECT_TRUE(std::equal(drawn.begin(), drawn.end(), source.rgba.begin()));
+    for (int y = 0; y < art_rows; ++y) for (int x = 0; x < 1280; ++x) {
+        if (y >= 12 && y < 128 && x >= 32 && x < 300) continue;
+        const auto offset = (y * 1280 + x) * 4;
+        ASSERT_TRUE(std::equal(drawn.begin()+offset, drawn.begin()+offset+4, source.rgba.begin()+offset));
+    }
     EXPECT_EQ(read({640,119,1,1}), (std::vector<std::uint8_t>{0,0,0,255}));
     EXPECT_EQ(read({640,840,1,1}), (std::vector<std::uint8_t>{0,0,0,255}));
     constexpr SDL_Rect mode_bounds{280,792,150,40};
@@ -180,30 +191,118 @@ TEST(TitleScreen, ShowsExplicitConfirmForLocalAndCpu)
     ASSERT_TRUE(renderer); ASSERT_TRUE(reference);
     TitleScreen view(*renderer, SPEEDBALL_TEST_TITLE);
     PixelFont font(*reference);
-    for (bool cpu : {false, true}) {
-        SCOPED_TRACE(cpu);
-        const std::string_view label = cpu ? "ENTER/A: CPU" : "ENTER/A:LOCAL UP/DOWN:CPU";
-        const SDL_Color ink = cpu ? SDL_Color{212,144,255,255} : SDL_Color{255,255,255,255};
+    const std::array<std::string_view, 6> labels{"LOCAL", "CPU", "Create profile", "Select profile", "High Score Leaderboard", "Quit Game"};
+    for (int choice = 0; choice < 6; ++choice) {
+        SCOPED_TRACE(choice);
+        view.draw({0,0,320,180}, 350, Mode::OneVsOne, false, static_cast<TitleChoice>(choice), "Playing as: A");
+        std::vector<std::uint8_t> mask(320*180*4), pixels(mask.size());
+        ASSERT_EQ(SDL_RenderReadPixels(renderer.get(), nullptr, SDL_PIXELFORMAT_RGBA32, pixels.data(), 320*4), 0);
+        for (int row = 0; row < 6; ++row) {
+            SCOPED_TRACE(row);
+            const auto label = labels[row];
+            const SDL_Color ink = row == choice ? SDL_Color{212,144,255,255} : SDL_Color{255,255,255,255};
+            SDL_SetRenderDrawColor(reference.get(),0,0,0,255); SDL_RenderClear(reference.get());
+            font.draw(8, 3 + row * 5, label, ink, .75f, .75f);
+            ASSERT_EQ(SDL_RenderReadPixels(reference.get(), nullptr, SDL_PIXELFORMAT_RGBA32, mask.data(), 320*4), 0);
+            int glyphs = 0, matched = 0;
+            for (std::size_t i=0; i<mask.size(); i+=4) if (mask[i] == ink.r && mask[i+1] == ink.g && mask[i+2] == ink.b) {
+                ++glyphs;
+                if (std::equal(mask.begin()+i, mask.begin()+i+4, pixels.begin()+i)) ++matched;
+            }
+            ASSERT_GT(glyphs, 5);
+            EXPECT_EQ(matched, glyphs);
+        }
+    }
+    for (const auto& [label, y] : std::array<std::pair<std::string_view, int>, 2>{{{"Playing as: A", 158}, {"UP/DN ENTER/A:OK", 168}}}) {
+        constexpr SDL_Color white{255,255,255,255};
         SDL_SetRenderDrawColor(reference.get(),0,0,0,255); SDL_RenderClear(reference.get());
-        font.draw(160 - (label.size()*pixel_text_advance - 1)/2, 168, label, ink);
-        view.draw({0,0,320,180}, 350, Mode::OneVsOne, false, cpu);
+        font.draw(160 - (label.size()*pixel_text_advance - 1)/2, y, label, white);
+        view.draw({0,0,320,180}, 350, Mode::OneVsOne, false, TitleChoice::Local, "Playing as: A");
         std::vector<std::uint8_t> mask(320*180*4), pixels(mask.size());
         ASSERT_EQ(SDL_RenderReadPixels(reference.get(), nullptr, SDL_PIXELFORMAT_RGBA32, mask.data(), 320*4), 0);
         ASSERT_EQ(SDL_RenderReadPixels(renderer.get(), nullptr, SDL_PIXELFORMAT_RGBA32, pixels.data(), 320*4), 0);
         int glyphs = 0, matched = 0;
-        for (std::size_t i=0; i<mask.size(); i+=4) if (mask[i] == ink.r && mask[i+1] == ink.g && mask[i+2] == ink.b) {
+        for (std::size_t i=0; i<mask.size(); i+=4) if (mask[i] == 255 && mask[i+1] == 255 && mask[i+2] == 255) {
             ++glyphs;
             if (std::equal(mask.begin()+i, mask.begin()+i+4, pixels.begin()+i)) ++matched;
         }
         ASSERT_GT(glyphs, 40);
         EXPECT_EQ(matched, glyphs);
     }
+
+}
+
+TEST(TitleScreen, UpperLeftMenuIsVisibleOverBaseAndAnimatedDlcAtBothRatios)
+{
+    const std::array<std::string_view, 6> labels{"LOCAL", "CPU", "Create profile", "Select profile", "High Score Leaderboard", "Quit Game"};
+    DlcPack pack{}; pack.root = SPEEDBALL_TEST_DLC_PACK;
+    for (const Size output : {Size{1280, 960}, Size{1280, 720}})
+    for (const DlcPack* selected_pack : {static_cast<const DlcPack*>(nullptr), static_cast<const DlcPack*>(&pack)}) {
+        auto surface = std::unique_ptr<SDL_Surface, decltype(&SDL_FreeSurface)>(SDL_CreateRGBSurfaceWithFormat(0, output.width, output.height, 32, SDL_PIXELFORMAT_RGBA32), SDL_FreeSurface);
+        auto mask_surface = std::unique_ptr<SDL_Surface, decltype(&SDL_FreeSurface)>(SDL_CreateRGBSurfaceWithFormat(0, output.width, output.height, 32, SDL_PIXELFORMAT_RGBA32), SDL_FreeSurface);
+        ASSERT_TRUE(surface); ASSERT_TRUE(mask_surface);
+        auto renderer = std::unique_ptr<SDL_Renderer, decltype(&SDL_DestroyRenderer)>(SDL_CreateSoftwareRenderer(surface.get()), SDL_DestroyRenderer);
+        auto reference = std::unique_ptr<SDL_Renderer, decltype(&SDL_DestroyRenderer)>(SDL_CreateSoftwareRenderer(mask_surface.get()), SDL_DestroyRenderer);
+        ASSERT_TRUE(renderer); ASSERT_TRUE(reference);
+        TitleScreen view(*renderer, SPEEDBALL_TEST_TITLE, selected_pack);
+        PixelFont font(*reference);
+        const auto fit = fit_viewport(output, {320, 180});
+        for (int choice = 0; choice < 6; ++choice) {
+            view.draw(fit, 700, Mode::OneVsOne, false, static_cast<TitleChoice>(choice), "Playing as: A");
+            std::vector<std::uint8_t> pixels(output.width * output.height * 4), mask(pixels.size());
+            ASSERT_EQ(SDL_RenderReadPixels(renderer.get(), nullptr, SDL_PIXELFORMAT_RGBA32, pixels.data(), output.width * 4), 0);
+            SDL_SetRenderDrawColor(reference.get(), 0, 0, 0, 255); SDL_RenderClear(reference.get());
+            for (int row = 0; row < 6; ++row) {
+                const SDL_Color color = row == choice ? SDL_Color{212,144,255,255} : SDL_Color{255,255,255,255};
+                font.draw(fit.x + 8 * 4, fit.y + (3 + row * 5) * 4, labels[row], color, 3, 3);
+            }
+            ASSERT_EQ(SDL_RenderReadPixels(reference.get(), nullptr, SDL_PIXELFORMAT_RGBA32, mask.data(), output.width * 4), 0);
+            int count = 0, matched = 0;
+            for (std::size_t i = 0; i < mask.size(); i += 4) if ((mask[i] == 255 && mask[i+1] == 255 && mask[i+2] == 255) || (mask[i] == 212 && mask[i+1] == 144 && mask[i+2] == 255)) {
+                ++count;
+                if (std::equal(mask.begin()+i, mask.begin()+i+4, pixels.begin()+i)) ++matched;
+            }
+            ASSERT_GT(count, 100);
+            EXPECT_EQ(matched, count);
+        }
+    }
+}
+
+TEST(TitleScreen, LongPlayingAsIsClippedWithMarkerAtBothRatios)
+{
+    for (const Size output : {Size{1280, 960}, Size{1280, 720}}) {
+        auto surface = std::unique_ptr<SDL_Surface, decltype(&SDL_FreeSurface)>(SDL_CreateRGBSurfaceWithFormat(0, output.width, output.height, 32, SDL_PIXELFORMAT_RGBA32), SDL_FreeSurface);
+        auto expected = std::unique_ptr<SDL_Surface, decltype(&SDL_FreeSurface)>(SDL_CreateRGBSurfaceWithFormat(0, output.width, output.height, 32, SDL_PIXELFORMAT_RGBA32), SDL_FreeSurface);
+        ASSERT_TRUE(surface); ASSERT_TRUE(expected);
+        auto renderer = std::unique_ptr<SDL_Renderer, decltype(&SDL_DestroyRenderer)>(SDL_CreateSoftwareRenderer(surface.get()), SDL_DestroyRenderer);
+        auto reference = std::unique_ptr<SDL_Renderer, decltype(&SDL_DestroyRenderer)>(SDL_CreateSoftwareRenderer(expected.get()), SDL_DestroyRenderer);
+        ASSERT_TRUE(renderer); ASSERT_TRUE(reference);
+        TitleScreen view(*renderer, SPEEDBALL_TEST_TITLE);
+        PixelFont font(*reference);
+        const auto fit = fit_viewport(output, {320, 180});
+        view.draw(fit, 350, Mode::OneVsOne, false, TitleChoice::SelectProfile, "Playing as: " + std::string(100, 'A'));
+        SDL_SetRenderDrawColor(reference.get(), 0, 0, 0, 255); SDL_RenderClear(reference.get());
+        const std::string label = "Playing as: " + std::string(35, 'A') + ">";
+        font.draw(fit.x + (160.f - (label.size() * pixel_text_advance - 1) / 2.f) * 4, fit.y + 158 * 4,
+                  label, SDL_Color{255,255,255,255}, 4, 4);
+        std::vector<std::uint8_t> pixels(output.width * output.height * 4), mask(pixels.size());
+        ASSERT_EQ(SDL_RenderReadPixels(renderer.get(), nullptr, SDL_PIXELFORMAT_RGBA32, pixels.data(), output.width * 4), 0);
+        ASSERT_EQ(SDL_RenderReadPixels(reference.get(), nullptr, SDL_PIXELFORMAT_RGBA32, mask.data(), output.width * 4), 0);
+        int count = 0, matched = 0;
+        for (std::size_t i = 0; i < mask.size(); i += 4) if (mask[i] == 255 && mask[i+1] == 255 && mask[i+2] == 255) {
+            ++count;
+            if (std::equal(mask.begin()+i, mask.begin()+i+4, pixels.begin()+i)) ++matched;
+        }
+        ASSERT_GT(count, 40);
+        EXPECT_EQ(matched, count);
+    }
 }
 
 TEST(TitleScreen, SdlEnterConfirmsTheHighlightedChoice)
 {
-    for (bool cpu : {false, true}) {
-        GameLayer game;
+    for (const auto ratio : {AspectRatio::FourByThree, AspectRatio::SixteenByNine})
+    for (int choice = 0; choice < 6; ++choice) {
+        GameLayer game({}, ratio);
         LocalInput input;
         const auto send = [&](SDL_Keycode key) {
             SDL_Event event{};
@@ -211,13 +310,25 @@ TEST(TitleScreen, SdlEnterConfirmsTheHighlightedChoice)
             event.key.keysym.sym = key;
             input.dispatch(event, [&](LocalInputEvent e) { game.on_input(e); });
         };
-        if (cpu) send(SDLK_DOWN);
-        ASSERT_EQ(game.setup_frame()->cpu_highlight, cpu);
+        for (int i = 0; i < choice; ++i) send(SDLK_DOWN);
+        ASSERT_EQ(game.setup_frame()->title_choice, static_cast<TitleChoice>(choice));
         send(SDLK_RETURN);
         ASSERT_TRUE(game.setup_frame());
-        EXPECT_FALSE(game.setup_frame()->title);
-        EXPECT_EQ(game.setup_frame()->cpu_setup.has_value(), cpu);
-        if (cpu) EXPECT_EQ(game.setup_frame()->cpu_setup->stage, CpuStage::Format);
+        EXPECT_EQ(game.setup_frame()->title, choice == 5);
+        if (choice == 5) {
+            EXPECT_TRUE(game.quit_requested());
+        } else if (choice >= 2) {
+            ASSERT_TRUE(game.setup_frame()->profiles);
+            EXPECT_EQ(game.setup_frame()->profiles->page, choice == 2 ? ProfilePage::Create : choice == 3 ? ProfilePage::Picker : ProfilePage::Leaderboard);
+            if (choice == 4) {
+                send(SDLK_BACKSPACE);
+                EXPECT_TRUE(game.setup_frame()->title);
+                EXPECT_EQ(game.setup_frame()->title_choice, TitleChoice::Leaderboard);
+            }
+        } else {
+            EXPECT_EQ(game.setup_frame()->cpu_setup.has_value(), choice == 1);
+            if (choice == 1) EXPECT_EQ(game.setup_frame()->cpu_setup->stage, CpuStage::Format);
+        }
     }
 }
 
