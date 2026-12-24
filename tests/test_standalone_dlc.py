@@ -15,7 +15,8 @@ class StandaloneDlcTest(unittest.TestCase):
             root = Path(directory)
             usb = root / 'USB drive'
             with zipfile.ZipFile(os.environ['SPEEDBALL_DLC_ZIP']) as source:
-                self.assertFalse(any('/music/' in path for path in source.namelist()))
+                tracks = [p for p in source.namelist() if p.startswith('character-pack-01/audio/music/') and p.lower().endswith('.mp3')]
+                self.assertEqual(len(tracks), 70)
                 source.extractall(usb)
             env = dict(os.environ, APPDATA=str(root / 'App Data'),
                        XDG_DATA_HOME=str(root / 'App Data'), HOME=str(root))

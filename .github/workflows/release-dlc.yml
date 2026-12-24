@@ -1,0 +1,42 @@
+name: Attach DLC to a published release
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  dlc:
+    uses: ./.github/workflows/dlc.yml
+    with:
+      version: ${{ github.event.release.tag_name }}
+
+  attach:
+    needs: dlc
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dlc
+          path: dist
+      - name: Attach DLC to a manually published release
+        env:
+          VERSION: ${{ github.event.release.tag_name }}
+          DLC_FILE: Speedball-${{ github.event.release.tag_name }}-a-nu-perspective.zip
+          GH_TOKEN: ${{ github.token }}
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          for asset in "$DLC_FILE" "$DLC_FILE.sha256"; do
+            digest="sha256:$(sha256sum "$asset" | cut -d' ' -f1)"
+            remote=$(gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json assets |
+              jq -r --arg name "$asset" '.assets[] | select(.name == $name) | .digest')
+            if [[ -z "$remote" ]]; then
+              gh release upload "$VERSION" --repo "$GITHUB_REPOSITORY" "$asset"
+            else
+              test "$remote" = "$digest"
+            fi
+          done

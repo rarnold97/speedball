@@ -6,13 +6,21 @@ on:
       - '.github/workflows/dlc.yml'
       - 'tests/test_standalone_dlc.py'
       - 'packaging/retropie/Dockerfile'
+      - 'assets/dlc/character-pack-01/**'
+      - 'dlc/a-nu-perspective/audio/music/**'
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
   workflow_dispatch:
 
 permissions:
   contents: read
 
 env:
-  DLC_FILE: Speedball-v0.1.0-beta.3-a-nu-perspective.zip
+  VERSION: ${{ inputs.version || 'v0.0.0-beta.0' }}
+  DLC_FILE: Speedball-${{ inputs.version || 'v0.0.0-beta.0' }}-a-nu-perspective.zip
 
 jobs:
   package:
@@ -22,12 +30,13 @@ jobs:
         with:
           persist-credentials: false
       - run: |
-          git fetch --no-tags origin refs/tags/v0.1.0-beta.3:refs/tags/v0.1.0-beta.3
-          python3 packaging/dlc/package.py v0.1.0-beta.3 "dist/$DLC_FILE"
+          python3 packaging/release_assets.py version --version "$VERSION"
+          python3 packaging/dlc/package.py "dist/$DLC_FILE"
       - uses: actions/upload-artifact@v4
         with:
           name: dlc-candidate
           path: dist/${{ env.DLC_FILE }}
+          compression-level: 0
           if-no-files-found: error
   windows:
     needs: package
@@ -68,14 +77,20 @@ jobs:
     needs: [windows, retropie]
     runs-on: ubuntu-24.04
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: dlc-candidate
           path: dist
       - working-directory: dist
-        run: sha256sum "$DLC_FILE" > "$DLC_FILE.sha256"
+        run: |
+          sha256sum "$DLC_FILE" > "$DLC_FILE.sha256"
+          python3 ../packaging/release_assets.py manifest --version "$VERSION" --stage dlc --sha "$GITHUB_SHA" --directory .
       - uses: actions/upload-artifact@v4
         with:
-          name: verified-standalone-dlc
+          name: dlc
           path: dist/
+          compression-level: 0
           if-no-files-found: error

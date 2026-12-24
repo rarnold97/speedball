@@ -15,7 +15,7 @@ Hold **Start + Select** (SDL Back) on one controller for one second to return to
 
 Install the base game first. If your release offers the standalone DLC ZIP, extract it to a flash drive. Run `bash install-dlc.sh` from the extracted folder or use **RetroPie → File Manager** to copy `install-dlc.sh`, `install_dlc.py`, `pack-files.json` and the entire `character-pack-01` folder into `~/RetroPie/retropiemenu/`. Rename the copied launcher to `Install A Nu Perspective.sh`, restart EmulationStation and select it from the RetroPie menu.
 
-Choose **Install**, then relaunch Speedball. Look for **DLC INSTALLED** and browse past the original four characters in the lobby. To uninstall, run the same installer again and choose **Remove**. The base game, controls and other settings are unchanged. The standalone ZIP does not contain the contributor soundtrack.
+Choose **Install**, then relaunch Speedball. Look for **DLC INSTALLED** and browse past the original four characters in the lobby. To uninstall, run the same installer again and choose **Remove**. The base game, controls and other settings are unchanged. The standalone ZIP includes 70 DLC match tracks.
 
 ## Removal and recovery
 

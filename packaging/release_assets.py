@@ -9,6 +9,7 @@ import re
 
 
 STAGES = {
+    'dlc': ('a-nu-perspective.zip', 'a-nu-perspective.zip.sha256'),
     'windows-x64': ('windows-x64.exe',),
     'macos-arm64': ('macos-arm64.dmg', 'macos-arm64.pkg'),
     'steamdeck-x86_64': ('steamdeck-x86_64.tar.gz',),

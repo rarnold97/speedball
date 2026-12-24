@@ -40,8 +40,14 @@ jobs:
       version: ${{ inputs.version }}
       upload_installers: true
 
+  dlc:
+    needs: validate
+    uses: ./.github/workflows/dlc.yml
+    with:
+      version: ${{ inputs.version }}
+
   dry-run:
-    needs: build
+    needs: [build, dlc]
     if: '!inputs.publish'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -51,7 +57,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          pattern: '{windows-x64,macos-arm64,steamdeck-x86_64,ubuntu-amd64,debian-arm64,el9-x86_64,retropie-rpi4-armhf}'
+          pattern: '{windows-x64,macos-arm64,steamdeck-x86_64,ubuntu-amd64,debian-arm64,el9-x86_64,retropie-rpi4-armhf,dlc}'
           path: dist/incoming
       - name: Verify all stage manifests without publishing
         env:
@@ -68,7 +74,7 @@ jobs:
           retention-days: 3
 
   publish:
-    needs: build
+    needs: [build, dlc]
     if: inputs.publish
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -80,7 +86,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          pattern: '{windows-x64,macos-arm64,steamdeck-x86_64,ubuntu-amd64,debian-arm64,el9-x86_64,retropie-rpi4-armhf}'
+          pattern: '{windows-x64,macos-arm64,steamdeck-x86_64,ubuntu-amd64,debian-arm64,el9-x86_64,retropie-rpi4-armhf,dlc}'
           path: dist/incoming
       - name: Verify, tag and publish complete installer set
         env:

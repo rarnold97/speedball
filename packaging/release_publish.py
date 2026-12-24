@@ -83,6 +83,8 @@ def publish(repo: str, sha: str, tag: str, directory: Path) -> None:
         deck_archive, = asset_names(tag, 'steamdeck-x86_64')
         notes = (
             f'Built and installer-smoke-tested from `{sha}`. Verify downloads with `SHA256SUMS`.\n\n'
+            f'- Optional A Nu Perspective characters and soundtrack: extract `Speedball-{tag}-a-nu-perspective.zip` '
+            'and follow its README. On Steam Deck run `bash install-dlc.sh install` in Desktop Mode.\n'
             '- Windows 10/11 x64: NSIS `.exe` (smoke-tested on hosted Windows, not a clean Windows 10/11 VM).\n'
             '- macOS 15+ Apple Silicon: drag the `.app` from the `.dmg` into Applications, or use the `.pkg`.\n'
             '  The macOS installers are not Developer ID signed or notarized.\n'

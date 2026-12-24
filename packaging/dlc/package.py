@@ -1,4 +1,4 @@
-"""Build the standalone DLC ZIP from the approved base-game tag's runtime tree."""
+"""Build the standalone DLC ZIP from the release checkout's runtime tree."""
 import argparse
 import hashlib
 import json
@@ -7,8 +7,6 @@ import subprocess
 import zipfile
 
 
-TAG = 'v0.1.0-beta.3'
-RELEASE_COMMIT = 'b8824b6ef3a8b5462770a7c83a7653cb56770740'
 PACK = 'character-pack-01'
 SOURCE = 'assets/dlc/' + PACK
 HERE = Path(__file__).resolve().parent
@@ -19,10 +17,8 @@ def git(*args):
 
 
 def package(output):
-    if git('rev-parse', TAG + '^{commit}').decode().strip() != RELEASE_COMMIT:
-        raise ValueError('The base-game tag no longer points to the tested release commit')
     files = {}
-    entries = git('ls-tree', '-rz', TAG, '--', SOURCE).split(b'\0')
+    entries = git('ls-tree', '-rz', 'HEAD', '--', SOURCE).split(b'\0')
     for entry in filter(None, entries):
         metadata, path = entry.decode('utf-8').split('\t', 1)
         mode, kind, blob = metadata.split()
@@ -44,7 +40,16 @@ def package(output):
             entry.compress_type = zipfile.ZIP_DEFLATED
             archive.writestr(entry, data)
 
-        add('pack-files.json', json.dumps(checksums, indent=2) + '\n')
+        music = HERE.parents[1] / 'dlc/a-nu-perspective/audio/music'
+        tracks = sorted(p for p in music.iterdir() if p.suffix.lower() == '.mp3')
+        if len(tracks) != 70:
+            raise ValueError('Expected 70 A Nu Perspective soundtrack files')
+        for track in tracks:
+            path = 'audio/music/' + track.name
+            data = track.read_bytes()
+            checksums[path] = hashlib.sha256(data).hexdigest()
+            archive.writestr(zipfile.ZipInfo(PACK + '/' + path), data)
+        add('pack-files.json', json.dumps(checksums, indent=2, sort_keys=True) + '\n')
         for path, data in sorted(files.items()):
             add(PACK + '/' + path, data)
         for filename in ('README.txt', 'install.bat', 'install-dlc.ps1', 'install-dlc.sh', 'install_dlc.py'):
@@ -53,7 +58,6 @@ def package(output):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('release_tag', choices=[TAG])
     parser.add_argument('output_zip', type=Path)
     args = parser.parse_args()
     package(args.output_zip)

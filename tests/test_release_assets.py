@@ -45,6 +45,7 @@ class ReleaseAssetsTest(unittest.TestCase):
         candidates = {
             'windows-x64': ('windows-x64.exe',), 'macos-arm64': ('macos-arm64.dmg', 'macos-arm64.pkg'),
             'ubuntu-amd64': ('ubuntu24.04-amd64.deb',), 'debian-arm64': ('debian12-arm64.deb',),
+            'dlc': ('a-nu-perspective.zip', 'a-nu-perspective.zip.sha256'),
             'steamdeck-x86_64': ('steamdeck-x86_64.tar.gz',),
             'el9-x86_64': ('el9-x86_64.rpm',), 'retropie-rpi4-armhf': ('retropie-rpi4-armhf.zip',),
         }
@@ -55,16 +56,17 @@ class ReleaseAssetsTest(unittest.TestCase):
                 (folder / f'Speedball-{tag}-{suffix}').write_bytes(suffix.encode())
             assets.make_manifest(tag, sha, stage, folder)
 
-    def test_seven_stages_produce_eight_checksums_including_deck_and_retropie(self):
+    def test_all_platforms_and_dlc_are_required_for_stable_and_beta(self):
         for tag in ('v1.2.3', 'v1.2.3-beta.4'):
             with self.subTest(tag=tag), tempfile.TemporaryDirectory() as temp:
                 root, sha = Path(temp), 'a' * 40
                 self.make_candidates(root, tag, sha)
                 verified = assets.verify(tag, sha, root)
-                self.assertEqual(len({path.parent for path in verified}), 7)
-                self.assertEqual(len(verified), 8)
+                self.assertEqual(len({path.parent for path in verified}), 8)
+                self.assertEqual(len(verified), 10)
                 lines = assets.checksums(verified).splitlines()
-                self.assertEqual(len(lines), 8)
+                self.assertEqual(len(lines), 10)
+                self.assertIn(f'Speedball-{tag}-a-nu-perspective.zip', assets.asset_names(tag, 'dlc'))
                 deck = hashlib.sha256(b'steamdeck-x86_64.tar.gz').hexdigest()
                 self.assertIn(f'{deck}  Speedball-{tag}-steamdeck-x86_64.tar.gz', lines)
                 digest = hashlib.sha256(b'retropie-rpi4-armhf.zip').hexdigest()

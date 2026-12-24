@@ -19,6 +19,15 @@ A local shared-screen 2D arcade game in development. Choose 1v1 or 2v2 on the an
 | RHEL-based Linux, x86_64 | `.rpm` | Run `sudo dnf install ./<package>.rpm`. |
 | Raspberry Pi 4, RetroPie 4.8, 32-bit Raspbian 10 (Buster) | `retropie-rpi4-armhf.zip` | Follow the USB installation steps below. |
 
+### Install on Steam Deck
+
+1. Choose **Steam → Power → Switch to Desktop**. Open the [Steam Deck release](https://github.com/rarnold97/speedball/releases/tag/v0.1.1-beta.1) and download the asset ending in `-steamdeck-x86_64.tar.gz` and its `SHA256SUMS`. In a terminal in Downloads, run `sha256sum --ignore-missing -c SHA256SUMS` and check that the archive says **OK**.
+2. Extract the archive in Dolphin. Open the extracted **Speedball** folder containing `install.sh` and `game`. Right-click empty space, choose **Open Terminal Here**, and run `bash install.sh` as your usual user.
+3. In desktop Steam, choose **Add a Game → Add a Non-Steam Game** and select **Speedball**. If it is missing, browse to `~/.local/opt/speedball-steamdeck/speedball`. Press **Ctrl+H** to show hidden folders.
+4. Return to Gaming Mode and launch **Library → Non-Steam → Speedball**. Use the **Gamepad** layout in Steam Input and leave forced compatibility tools off.
+
+**Optional DLC.** Quit Speedball and extract the A Nu Perspective ZIP from the same release into its own folder. In Desktop Mode, open a terminal in that folder and run `bash install-dlc.sh install`. Relaunch the game and look for **DLC INSTALLED** on the title screen. For game updates and removal, see the [Steam Deck guide](docs/steam-deck.md).
+
 ### Install on Raspberry Pi 4 (RetroPie 4.8)
 
 1. Download the [RetroPie ARMv7 ZIP](https://github.com/rarnold97/speedball/releases/download/v0.1.0-beta.3/Speedball-v0.1.0-beta.3-retropie-rpi4-armhf.zip), **not** the Debian ARM64 `.deb`. Extract the ZIP to a USB drive. Keep `install.sh` and `speedball.tar.gz` together; leave the `.tar.gz` intact.
@@ -28,13 +37,15 @@ A local shared-screen 2D arcade game in development. Choose 1v1 or 2v2 on the an
 
 If the installer doesn’t appear in the menu, press **F4**, navigate to the extracted folder on the USB drive, and run `bash install.sh` as your normal user. Don’t run it with `sudo`. After installation, run `emulationstation` to return to the menu.
 
-**Optional DLC:** Download and extract the [standalone A Nu Perspective ZIP](https://github.com/rarnold97/speedball/releases/download/v0.1.0-beta.3/Speedball-v0.1.0-beta.3-a-nu-perspective.zip). After installing and quitting the base game, run `bash install-dlc.sh` from the extracted DLC folder, or use the [RetroPie menu installation steps](https://github.com/rarnold97/speedball/blob/main/docs/retropie.md#optional-a-nu-perspective-dlc). Choose **Install** and relaunch Speedball. Look for **DLC INSTALLED** on the title screen, then browse right past the original four characters in the lobby. No source download or base-game reinstall is needed.
+**Optional DLC:** Download the **A Nu Perspective** ZIP and its matching `.zip.sha256` file from the same release. Verify the ZIP, then extract it. After installing and quitting the base game, run `bash install-dlc.sh` from the extracted DLC folder, or use the [RetroPie menu installation steps](https://github.com/rarnold97/speedball/blob/main/docs/retropie.md#optional-a-nu-perspective-dlc). Choose **Install** and relaunch Speedball. Look for **DLC INSTALLED** on the title screen, then browse right past the original four characters in the lobby. No source download or base-game reinstall is needed.
 
 For updates, removal, and troubleshooting, see the [full RetroPie guide](https://github.com/rarnold97/speedball/blob/main/docs/retropie.md). The installer passed Buster ARMv7 emulation tests; physical Pi validation is still pending.
 
 ### Play the A Nu Perspective DLC
 
-The [v0.1.0-beta.3 release](https://github.com/rarnold97/speedball/releases/tag/v0.1.0-beta.3) offers **A Nu Perspective** as a separate ZIP with installers for Windows and RetroPie. On Windows, extract the ZIP, then double-click `install.bat`. On RetroPie, follow the [Raspberry Pi instructions above](#install-on-raspberry-pi-4-retropie-48). Verify the DLC ZIP against its own `.zip.sha256` file, not the base-game `SHA256SUMS`. `v0.1.0-beta.2` cannot load the pack.
+Download the `-a-nu-perspective.zip` asset and its matching `.zip.sha256` file from your [Speedball release](https://github.com/rarnold97/speedball/releases). The pack adds Fred, Trent, Chester, Maynard and 70 match tracks. It requires **v0.1.0-beta.3 or later**. Players using beta.1 or beta.2 must upgrade the base game before installing the pack.
+
+Extract the ZIP into its own folder. On Windows, double-click `install.bat`. On Deck, use the [Desktop Mode instructions](#install-on-steam-deck). On RetroPie, follow the [Raspberry Pi instructions](#install-on-raspberry-pi-4-retropie-48).
 
 To play from a source checkout that contains the DLC now, follow [Build from source](#build-from-source), replacing `cmake --preset dev` with `cmake --preset dev -DSPEEDBALL_STAGE_NU_DLC=ON`. Build and launch normally. To check that the pack loaded, join the lobby and move **Right** past the last column to open character page two. You should see **Fred, Trent, Chester, and Maynard**.
 
@@ -42,10 +53,10 @@ To play from a source checkout that contains the DLC now, follow [Build from sou
 
 Keep the extracted installer for each drop. It uses that drop’s file list to remove the pack it installed; a newer installer won’t overwrite the old pack. **You don’t need to reinstall Speedball.**
 
-1. Download the replacement DLC ZIP and its matching `.zip.sha256` from the [release page](https://github.com/rarnold97/speedball/releases/tag/v0.1.0-beta.3). Verify the download, then extract it into a **new, empty folder**, even if the ZIP has the same name as before. On RetroPie, you can copy the unopened ZIP from USB and extract it on the Pi.
+1. Download the replacement DLC ZIP and its matching `.zip.sha256` from your [release page](https://github.com/rarnold97/speedball/releases). Verify the download, then extract it into a **new, empty folder**, even if the ZIP has the same name as before. On RetroPie, you can copy the unopened ZIP from USB and extract it on the Pi.
 2. Quit Speedball. From the **old** extracted folder, run `bash install-dlc.sh` on RetroPie or double-click `install.bat` on Windows. Choose **Remove**. If you installed through the RetroPie menu, use the old menu entry before replacing its files.
 3. From the **new** extracted folder, run the same launcher and choose **Install**. If you prefer the RetroPie menu, repeat the [menu setup](https://github.com/rarnold97/speedball/blob/main/docs/retropie.md#optional-a-nu-perspective-dlc) using the new drop’s files. Keep the new installer for the next upgrade.
-4. Relaunch Speedball and look for **DLC INSTALLED** on the title screen. The updated beta.3 drop includes **70 DLC tracks** in the match shuffle. Title and lobby music stay the same, and the first match can still play an original song.
+4. Relaunch Speedball and look for **DLC INSTALLED** on the title screen. The pack includes **70 DLC tracks** in the match shuffle. Title and lobby music stay the same, and the first match can still play an original song.
 
 ### Install a local build
 
