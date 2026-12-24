@@ -20,6 +20,13 @@ struct Size {
 };
 
 enum class AspectRatio { FourByThree, SixteenByNine };
+#ifdef SPEEDBALL_STEAM_DECK
+inline constexpr bool steam_deck_build = true;
+#else
+inline constexpr bool steam_deck_build = false;
+#endif
+inline constexpr auto initial_aspect = steam_deck_build ? AspectRatio::SixteenByNine : AspectRatio::FourByThree;
+
 inline constexpr Size window_size_for(AspectRatio ratio)
 {
     return ratio == AspectRatio::FourByThree ? Size{640, 480} : Size{960, 540};

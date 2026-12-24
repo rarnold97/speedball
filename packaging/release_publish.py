@@ -80,11 +80,14 @@ def publish(repo: str, sha: str, tag: str, directory: Path) -> None:
     ident = validate_existing(sha, matches[0] if matches else None, tag_target())
     if ident is None:
         pi_zip, = asset_names(tag, 'retropie-rpi4-armhf')
+        deck_archive, = asset_names(tag, 'steamdeck-x86_64')
         notes = (
             f'Built and installer-smoke-tested from `{sha}`. Verify downloads with `SHA256SUMS`.\n\n'
             '- Windows 10/11 x64: NSIS `.exe` (smoke-tested on hosted Windows, not a clean Windows 10/11 VM).\n'
             '- macOS 15+ Apple Silicon: drag the `.app` from the `.dmg` into Applications, or use the `.pkg`.\n'
             '  The macOS installers are not Developer ID signed or notarized.\n'
+            f'- Steam Deck (native Linux, hardware testing pending) — extract `{deck_archive}` in Desktop Mode, '
+            'run `bash install.sh` in the extracted Speedball folder, then add Speedball as a Non-Steam Game.\n'
             '- Ubuntu 24.04 amd64 and Debian 12 arm64: `sudo apt install ./FILE.deb`.\n'
             '- Enterprise Linux 9 x86_64: `sudo dnf install ./FILE.rpm` (tested on Rocky Linux 9).\n'
             '- Linux desktop packages use X11/XWayland and ALSA. Physical controllers require separate testing.\n'

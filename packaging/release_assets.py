@@ -11,6 +11,7 @@ import re
 STAGES = {
     'windows-x64': ('windows-x64.exe',),
     'macos-arm64': ('macos-arm64.dmg', 'macos-arm64.pkg'),
+    'steamdeck-x86_64': ('steamdeck-x86_64.tar.gz',),
     'ubuntu-amd64': ('ubuntu24.04-amd64.deb',),
     'debian-arm64': ('debian12-arm64.deb',),
     'el9-x86_64': ('el9-x86_64.rpm',),

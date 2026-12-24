@@ -19,6 +19,13 @@ class ReleaseAssetsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.splitlines(), ['Speedball-v1.2.3-beta.4-debian12-arm64.deb'])
 
+    def test_steam_deck_archive_for_stable_and_beta(self):
+        for tag in ('v1.2.3', 'v1.2.3-beta.4'):
+            with self.subTest(tag=tag):
+                name = f'Speedball-{tag}-steamdeck-x86_64.tar.gz'
+                self.assertIn(name, assets.asset_names(tag))
+                self.assertEqual(assets.asset_names(tag, 'steamdeck-x86_64'), (name,))
+
     def test_versions(self):
         self.assertEqual(assets.parse_version('v1.2.3').debian, '1.2.3')
         self.assertEqual(assets.parse_version('v1.2.3-beta.4').debian, '1.2.3~beta.4')
@@ -38,6 +45,7 @@ class ReleaseAssetsTest(unittest.TestCase):
         candidates = {
             'windows-x64': ('windows-x64.exe',), 'macos-arm64': ('macos-arm64.dmg', 'macos-arm64.pkg'),
             'ubuntu-amd64': ('ubuntu24.04-amd64.deb',), 'debian-arm64': ('debian12-arm64.deb',),
+            'steamdeck-x86_64': ('steamdeck-x86_64.tar.gz',),
             'el9-x86_64': ('el9-x86_64.rpm',), 'retropie-rpi4-armhf': ('retropie-rpi4-armhf.zip',),
         }
         for stage, suffixes in candidates.items():
@@ -47,16 +55,18 @@ class ReleaseAssetsTest(unittest.TestCase):
                 (folder / f'Speedball-{tag}-{suffix}').write_bytes(suffix.encode())
             assets.make_manifest(tag, sha, stage, folder)
 
-    def test_six_stages_produce_seven_checksums_including_retropie(self):
+    def test_seven_stages_produce_eight_checksums_including_deck_and_retropie(self):
         for tag in ('v1.2.3', 'v1.2.3-beta.4'):
             with self.subTest(tag=tag), tempfile.TemporaryDirectory() as temp:
                 root, sha = Path(temp), 'a' * 40
                 self.make_candidates(root, tag, sha)
                 verified = assets.verify(tag, sha, root)
-                self.assertEqual(len({path.parent for path in verified}), 6)
-                self.assertEqual(len(verified), 7)
+                self.assertEqual(len({path.parent for path in verified}), 7)
+                self.assertEqual(len(verified), 8)
                 lines = assets.checksums(verified).splitlines()
-                self.assertEqual(len(lines), 7)
+                self.assertEqual(len(lines), 8)
+                deck = hashlib.sha256(b'steamdeck-x86_64.tar.gz').hexdigest()
+                self.assertIn(f'{deck}  Speedball-{tag}-steamdeck-x86_64.tar.gz', lines)
                 digest = hashlib.sha256(b'retropie-rpi4-armhf.zip').hexdigest()
                 self.assertIn(f'{digest}  Speedball-{tag}-retropie-rpi4-armhf.zip', lines)
 
@@ -72,6 +82,7 @@ class ReleaseAssetsTest(unittest.TestCase):
                         publisher.publish('owner/repo', sha, tag, root)
                 notes = api.call_args.kwargs['fields']['body']
                 self.assertIn(f'Speedball-{tag}-retropie-rpi4-armhf.zip', notes)
+                self.assertIn(f'Speedball-{tag}-steamdeck-x86_64.tar.gz', notes)
                 pi = next(line for line in notes.splitlines() if 'RetroPie' in line)
                 for detail in ('Raspberry Pi 4', '32-bit', 'extract', 'read', 'README.txt', 'hardware validation pending'):
                     self.assertIn(detail.lower(), pi.lower())

@@ -30,6 +30,9 @@ jobs:
           - stage: macos-arm64
             runner: macos-15
             family: macos
+          - stage: steamdeck-x86_64
+            runner: ubuntu-24.04
+            family: linux
           - stage: ubuntu-amd64
             runner: ubuntu-24.04
             family: linux

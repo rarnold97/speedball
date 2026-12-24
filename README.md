@@ -14,6 +14,7 @@ A local shared-screen 2D arcade game in development. Choose 1v1 or 2v2 on the an
 | --- | --- | --- |
 | Windows 10 or later, x64 | `.exe` | Run the installer, then launch Speedball from the Start menu. |
 | macOS 15+, Apple Silicon | `.dmg` or `.pkg` | Drag `Speedball.app` from the disk image into Applications, or open the `.pkg` in Installer. Launch from Applications or pin it to the Dock. |
+| Steam Deck, SteamOS x86-64 | `steamdeck-x86_64.tar.gz` | [Install in Desktop Mode](docs/steam-deck.md), then add Speedball as a non-Steam game. Hardware testing is pending. |
 | Debian-based Linux, amd64 or arm64 | `.deb` | Run `sudo apt install ./<package>.deb` (use arm64 for 64-bit Raspberry Pi OS). |
 | RHEL-based Linux, x86_64 | `.rpm` | Run `sudo dnf install ./<package>.rpm`. |
 | Raspberry Pi 4, RetroPie 4.8, 32-bit Raspbian 10 (Buster) | `retropie-rpi4-armhf.zip` | Follow the USB installation steps below. |

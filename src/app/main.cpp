@@ -19,7 +19,7 @@ int main(int argc, char** argv)
         const auto assets = std::filesystem::path(base.get()) / "sprites";
         bool timed = false;
         bool retropie = false;
-        auto aspect = speedball::AspectRatio::FourByThree;
+        auto aspect = speedball::initial_aspect;
         for (int i = 1; i < argc; ++i) {
             const std::string_view arg = argv[i];
             if (arg == "--check-assets") {

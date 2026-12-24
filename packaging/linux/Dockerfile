@@ -22,3 +22,11 @@ RUN dnf -y --enablerepo=crb --setopt=install_weak_deps=False install \
     libXScrnSaver-devel libXxf86vm-devel mesa-libGL-devel libglvnd-devel systemd-devel && dnf clean all
 RUN python3.11 -m venv /opt/conan && /opt/conan/bin/pip install --no-cache-dir 'conan==2.21.0'
 ENV PATH=/opt/conan/bin:$PATH
+
+FROM debian:12-slim AS deck-smoke
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    desktop-file-utils libasound2 libudev1 libx11-6 libxext6 libxcursor1 libxinerama1 libxi6 \
+    libxrandr2 libxss1 libxxf86vm1 libgl1 libgl1-mesa-dri \
+    xvfb xauth xdotool openbox x11-utils && rm -rf /var/lib/apt/lists/*
+RUN useradd -M -u 1000 deck
+USER deck

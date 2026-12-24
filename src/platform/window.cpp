@@ -58,7 +58,8 @@ Rect fullscreen_viewport(Size desktop, AspectRatio aspect, Size scene, int width
 
 std::uint32_t launch_window_flags(bool retropie)
 {
-    return SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI | (retropie ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+    return SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI |
+           (retropie || steam_deck_build ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
 }
 
 void RetroPieExit::observe(const SDL_Event& event, std::uint64_t now)
